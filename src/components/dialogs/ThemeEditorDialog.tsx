@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { X, ChevronDown } from "lucide-react";
 import { useStore } from "../../store";
-import { useModalClose } from "../../hooks/useModalClose";
 import { useConfirm, usePrompt } from "../../hooks/usePrompt";
 import type { ThemeData } from "../../types";
 import { useTr } from "../../i18n/text";
@@ -12,6 +11,7 @@ import { DEFAULT_THEME, DEFAULT_FONT_MONO, DEFAULT_FONT_SANS, SYSTEM_FONT_MONO, 
 import { Select } from "../ui/Select";
 import { MONO_GOOGLE_PRESETS, SANS_GOOGLE_PRESETS, googlePresetToSpec } from "../../fontPresets";
 import type { ThemeFontSpec } from "../../types";
+import { Modal, ModalTitle } from "../ui/Modal";
 
 type Category = "Accounts" | "Buttons" | "Forms" | "Text Boxes" | "Labels" | "Fonts";
 type PresetSource = "builtin" | "custom";
@@ -52,7 +52,6 @@ export function ThemeEditorDialog({ open, onClose }: { open: boolean; onClose: (
   const store = useStore();
   const prompt = usePrompt();
   const confirm = useConfirm();
-  const { visible, closing, handleClose } = useModalClose(open, onClose);
   const [category, setCategory] = useState<Category>("Accounts");
   const [theme, setThemeLocal] = useState<ThemeData>({ ...DEFAULT_THEME });
   const [savedTheme, setSavedTheme] = useState<ThemeData>({ ...DEFAULT_THEME });
@@ -110,16 +109,8 @@ export function ThemeEditorDialog({ open, onClose }: { open: boolean; onClose: (
         setCustomPresets([]);
       });
 
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape" && !e.defaultPrevented) {
-        store.applyThemePreview(openThemeRef.current);
-        handleClose();
-      }
-    }
-    window.addEventListener("keydown", onKey);
     return () => {
       cancelled = true;
-      window.removeEventListener("keydown", onKey);
     };
   }, [open]);
 
@@ -158,8 +149,7 @@ export function ThemeEditorDialog({ open, onClose }: { open: boolean; onClose: (
     [store.applyThemePreview]
   );
 
-  if (!visible) return null;
-
+  
   function update(partial: Partial<ThemeData>) {
     setThemeLocal((prev) => {
       const next = { ...prev, ...partial };
@@ -227,7 +217,7 @@ export function ThemeEditorDialog({ open, onClose }: { open: boolean; onClose: (
 
   function handleCancel() {
     store.applyThemePreview(savedTheme ?? openThemeRef.current);
-    handleClose();
+    onClose();
   }
 
   async function handleSave() {
@@ -236,7 +226,7 @@ export function ThemeEditorDialog({ open, onClose }: { open: boolean; onClose: (
       await store.saveTheme(normalized);
       setSavedTheme(normalized);
       store.addToast(t("Theme saved"));
-      handleClose();
+      onClose();
     } catch (e) {
       store.addToast(t("Error: {{error}}", { error: String(e) }));
     }
@@ -463,45 +453,61 @@ export function ThemeEditorDialog({ open, onClose }: { open: boolean; onClose: (
   }
 
   return (
-    <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm ${closing ? "animate-fade-out" : "animate-fade-in"}`}
-      onClick={handleCancel}
+    <Modal
+      open={open}
+      onClose={handleCancel}
+      className="theme-modal-scope theme-panel theme-border rounded-2xl shadow-2xl w-[560px] h-[560px] flex flex-col overflow-hidden"
     >
-      <div
-        className={`theme-modal-scope theme-panel theme-border rounded-2xl shadow-2xl w-[560px] h-[560px] flex flex-col overflow-hidden ${closing ? "animate-scale-out" : "animate-scale-in"}`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-5 pt-4 pb-3 shrink-0">
-          <h2 className="text-sm font-semibold text-[var(--panel-fg)]">{t("Theme Editor")}</h2>
-          <button onClick={handleCancel} className="theme-muted hover:opacity-100 transition-opacity">
-            <X size={16} strokeWidth={2} />
-          </button>
-        </div>
+      <div className="flex items-center justify-between px-5 pt-4 pb-3 shrink-0">
+        <ModalTitle className="text-sm font-semibold text-[var(--panel-fg)]">{t("Theme Editor")}</ModalTitle>
+        <button onClick={handleCancel} className="theme-muted hover:opacity-100 transition-opacity">
+          <X size={16} strokeWidth={2} />
+        </button>
+      </div>
 
-        <div className="px-5 pb-3 border-b theme-border shrink-0">
-          <div className="grid grid-cols-1 gap-2">
-            <div ref={presetMenuRef} className="relative">
-              <button
-                onClick={() => setPresetMenuOpen((prev) => !prev)}
-                className="theme-input w-full px-3 py-1.5 rounded-lg text-xs flex items-center justify-between transition-all duration-150 hover:brightness-110"
-                aria-haspopup="listbox"
-                aria-expanded={presetMenuOpen}
-              >
-                <span className="truncate text-[var(--panel-fg)]">
-                  {cleanPresetLabel(selectedPreset?.label ?? t("Select preset"))}
-                </span>
-                <ChevronDown size={12} strokeWidth={2} className={`theme-muted transition-transform duration-150 ${presetMenuOpen ? "rotate-180" : ""}`} />
-              </button>
-              <div
-                className={`absolute left-0 right-0 top-full mt-2 z-30 transition-all duration-150 origin-top ${
-                  presetMenuOpen
-                    ? "opacity-100 scale-100 pointer-events-auto"
-                    : "opacity-0 scale-95 pointer-events-none"
-                }`}
-              >
-                <div className="theme-panel theme-border border rounded-xl shadow-2xl max-h-56 overflow-y-auto p-1.5">
-                  <div className="px-2 py-1 text-[10px] uppercase tracking-wide theme-muted font-semibold">{t("Built-in")}</div>
-                  {builtInPresetOptions.map((preset) => {
+      <div className="px-5 pb-3 border-b theme-border shrink-0">
+        <div className="grid grid-cols-1 gap-2">
+          <div ref={presetMenuRef} className="relative">
+            <button
+              onClick={() => setPresetMenuOpen((prev) => !prev)}
+              className="theme-input w-full px-3 py-1.5 rounded-lg text-xs flex items-center justify-between transition-all duration-150 hover:brightness-110"
+              aria-haspopup="listbox"
+              aria-expanded={presetMenuOpen}
+            >
+              <span className="truncate text-[var(--panel-fg)]">
+                {cleanPresetLabel(selectedPreset?.label ?? t("Select preset"))}
+              </span>
+              <ChevronDown size={12} strokeWidth={2} className={`theme-muted transition-transform duration-150 ${presetMenuOpen ? "rotate-180" : ""}`} />
+            </button>
+            <div
+              className={`absolute left-0 right-0 top-full mt-2 z-30 transition-all duration-150 origin-top ${
+                presetMenuOpen
+                  ? "opacity-100 scale-100 pointer-events-auto"
+                  : "opacity-0 scale-95 pointer-events-none"
+              }`}
+            >
+              <div className="theme-panel theme-border border rounded-xl shadow-2xl max-h-56 overflow-y-auto p-1.5">
+                <div className="px-2 py-1 text-[10px] uppercase tracking-wide theme-muted font-semibold">{t("Built-in")}</div>
+                {builtInPresetOptions.map((preset) => {
+                  const active = preset.key === presetId;
+                  return (
+                    <button
+                      key={preset.key}
+                      onClick={() => handlePresetSelection(preset.key)}
+                      className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs border transition-all duration-150 ${
+                        active
+                          ? "theme-accent-border bg-[var(--textboxes-bg)] text-[var(--panel-fg)]"
+                          : "border-transparent text-[var(--panel-fg)] hover:bg-[var(--panel-soft)]"
+                      }`}
+                    >
+                      {t(preset.label)}
+                    </button>
+                  );
+                })}
+                <div className="mx-2 my-1 border-t theme-border" />
+                <div className="px-2 py-1 text-[10px] uppercase tracking-wide theme-muted font-semibold">{t("Custom")}</div>
+                {customPresetOptions.length > 0 ? (
+                  customPresetOptions.map((preset) => {
                     const active = preset.key === presetId;
                     return (
                       <button
@@ -513,113 +519,93 @@ export function ThemeEditorDialog({ open, onClose }: { open: boolean; onClose: (
                             : "border-transparent text-[var(--panel-fg)] hover:bg-[var(--panel-soft)]"
                         }`}
                       >
-                        {t(preset.label)}
+                        {t(cleanPresetLabel(preset.label))}
                       </button>
                     );
-                  })}
-                  <div className="mx-2 my-1 border-t theme-border" />
-                  <div className="px-2 py-1 text-[10px] uppercase tracking-wide theme-muted font-semibold">{t("Custom")}</div>
-                  {customPresetOptions.length > 0 ? (
-                    customPresetOptions.map((preset) => {
-                      const active = preset.key === presetId;
-                      return (
-                        <button
-                          key={preset.key}
-                          onClick={() => handlePresetSelection(preset.key)}
-                          className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs border transition-all duration-150 ${
-                            active
-                              ? "theme-accent-border bg-[var(--textboxes-bg)] text-[var(--panel-fg)]"
-                              : "border-transparent text-[var(--panel-fg)] hover:bg-[var(--panel-soft)]"
-                          }`}
-                        >
-                          {t(cleanPresetLabel(preset.label))}
-                        </button>
-                      );
-                    })
-                  ) : (
-                    <div className="px-2.5 py-2 text-[11px] theme-muted">{t("No custom presets yet")}</div>
-                  )}
-                </div>
+                  })
+                ) : (
+                  <div className="px-2.5 py-2 text-[11px] theme-muted">{t("No custom presets yet")}</div>
+                )}
               </div>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                onClick={handleSavePreset}
-                className="theme-btn px-3 py-1.5 text-xs font-medium"
-              >
-                {t("Save Preset")}
-              </button>
-              <button
-                onClick={handleImportPresetFile}
-                className="theme-btn px-3 py-1.5 text-xs font-medium"
-              >
-                {t("Import File")}
-              </button>
-              <button
-                onClick={handleExportPresetFile}
-                className="theme-btn px-3 py-1.5 text-xs font-medium"
-              >
-                {t("Export File")}
-              </button>
-              <button
-                onClick={handleDeletePreset}
-                disabled={!selectedPreset?.customId}
-                className="theme-btn px-3 py-1.5 text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                {t("Delete Preset")}
-              </button>
-            </div>
           </div>
-        </div>
-
-        <div className="flex flex-1 min-h-0">
-          <div className="w-[170px] shrink-0 border-r theme-border py-1 px-2">
-            {CATEGORIES.map((cat) => (
-              <button
-                key={cat}
-                onClick={() => setCategory(cat)}
-                className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors ${
-                  category === cat
-                    ? "theme-btn"
-                    : "theme-muted hover:opacity-100 hover:bg-[var(--panel-soft)]"
-                }`}
-              >
-                {t(cat)}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex-1 px-5 py-3 overflow-y-auto">
-            <div className="text-[10px] font-semibold uppercase tracking-wider theme-muted mb-3">
-              {t(category)}
-            </div>
-            {renderControls()}
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between px-5 py-3 border-t theme-border shrink-0">
-          <button
-            onClick={handleReset}
-            className="theme-btn px-3 py-1.5 text-xs"
-          >
-            {t("Reset to Defaults")}
-          </button>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
-              onClick={handleCancel}
-              className="theme-btn px-4 py-1.5 text-xs font-medium"
+              onClick={handleSavePreset}
+              className="theme-btn px-3 py-1.5 text-xs font-medium"
             >
-              {t("Cancel")}
+              {t("Save Preset")}
             </button>
             <button
-              onClick={handleSave}
-              className="theme-btn px-4 py-1.5 text-xs font-medium"
+              onClick={handleImportPresetFile}
+              className="theme-btn px-3 py-1.5 text-xs font-medium"
             >
-              {t("Save")}
+              {t("Import File")}
+            </button>
+            <button
+              onClick={handleExportPresetFile}
+              className="theme-btn px-3 py-1.5 text-xs font-medium"
+            >
+              {t("Export File")}
+            </button>
+            <button
+              onClick={handleDeletePreset}
+              disabled={!selectedPreset?.customId}
+              className="theme-btn px-3 py-1.5 text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {t("Delete Preset")}
             </button>
           </div>
         </div>
       </div>
-    </div>
+
+      <div className="flex flex-1 min-h-0">
+        <div className="w-[170px] shrink-0 border-r theme-border py-1 px-2">
+          {CATEGORIES.map((cat) => (
+            <button
+              key={cat}
+              onClick={() => setCategory(cat)}
+              className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors ${
+                category === cat
+                  ? "theme-btn"
+                  : "theme-muted hover:opacity-100 hover:bg-[var(--panel-soft)]"
+              }`}
+            >
+              {t(cat)}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex-1 px-5 py-3 overflow-y-auto">
+          <div className="text-[10px] font-semibold uppercase tracking-wider theme-muted mb-3">
+            {t(category)}
+          </div>
+          {renderControls()}
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between px-5 py-3 border-t theme-border shrink-0">
+        <button
+          onClick={handleReset}
+          className="theme-btn px-3 py-1.5 text-xs"
+        >
+          {t("Reset to Defaults")}
+        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleCancel}
+            className="theme-btn px-4 py-1.5 text-xs font-medium"
+          >
+            {t("Cancel")}
+          </button>
+          <button
+            onClick={handleSave}
+            className="theme-btn px-4 py-1.5 text-xs font-medium"
+          >
+            {t("Save")}
+          </button>
+        </div>
+      </div>
+    </Modal>
   );
 }

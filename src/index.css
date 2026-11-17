@@ -607,16 +607,6 @@ body {
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
-@keyframes scale-out {
-  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-  to { opacity: 0; transform: translate3d(0, 1px, 0) scale(0.985); }
-}
-
-@keyframes fade-out {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
-
 @keyframes expand {
   from { opacity: 0; max-height: 0; }
   to { opacity: 1; max-height: 500px; }
@@ -657,10 +647,6 @@ body {
   animation: scale-in 0.15s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.animate-scale-out {
-  animation: scale-out 0.1s cubic-bezier(0.4, 0, 1, 1) both;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .restricted-fluid-svg,
   .restricted-wave-prism,
@@ -676,10 +662,6 @@ body {
   .restricted-fluid-svg animate {
     display: none;
   }
-}
-
-.animate-fade-out {
-  animation: fade-out 0.09s linear both;
 }
 
 .animate-expand {

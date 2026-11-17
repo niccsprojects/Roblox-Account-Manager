@@ -29,6 +29,7 @@ import { IsolationProgressOverlay } from "./components/IsolationProgressOverlay"
 import { ScriptsDialog } from "./components/dialogs/ScriptsDialog";
 import { useTr } from "./i18n/text";
 import { usePersistentLayer } from "./components/ui/usePersistentLayer";
+import { Modal, ModalTitle } from "./components/ui/Modal";
 import { ENABLE_NEXUS } from "./featureFlags";
 
 function AppContent() {
@@ -211,32 +212,26 @@ function AppContent() {
 
       <UpdateDialog />
 
-      {store.modal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fade-in"
-          onClick={store.closeModal}
-        >
-          <div
-            className="theme-panel theme-border rounded-xl p-5 max-w-2xl w-full mx-4 max-h-[80vh] flex flex-col shadow-2xl animate-scale-in"
-            onClick={(e) => e.stopPropagation()}
+      <Modal
+        open={!!store.modal}
+        onClose={store.closeModal}
+        className="theme-panel theme-border rounded-xl p-5 max-w-2xl w-full mx-4 max-h-[80vh] flex flex-col shadow-2xl"
+      >
+        <div className="flex items-center justify-between mb-4">
+          <ModalTitle className="text-sm font-semibold text-[var(--panel-fg)]">{store.modal?.title}</ModalTitle>
+          <button
+            onClick={store.closeModal}
+            className="theme-muted hover:opacity-100 transition-opacity"
           >
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-semibold text-[var(--panel-fg)]">{store.modal.title}</h3>
-              <button
-                onClick={store.closeModal}
-                className="theme-muted hover:opacity-100 transition-opacity"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M18 6 6 18M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-            <pre className="theme-input text-xs font-mono rounded-lg p-4 overflow-auto flex-1">
-              {store.modal.content}
-            </pre>
-          </div>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
         </div>
-      )}
+        <pre className="theme-input text-xs font-mono rounded-lg p-4 overflow-auto flex-1">
+          {store.modal?.content}
+        </pre>
+      </Modal>
     </div>
   );
 }

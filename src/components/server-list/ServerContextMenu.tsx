@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import type { ServerData } from "./types";
 import { useTr } from "../../i18n/text";
 
@@ -28,13 +27,16 @@ export function ServerContextMenu({
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     }
     function handleKey(e: KeyboardEvent) {
-      if (e.key === "Escape" && !e.defaultPrevented) onClose();
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        e.preventDefault();
+        onClose();
+      }
     }
     document.addEventListener("mousedown", handleClick);
-    document.addEventListener("keydown", handleKey);
+    document.addEventListener("keydown", handleKey, true);
     return () => {
       document.removeEventListener("mousedown", handleClick);
-      document.removeEventListener("keydown", handleKey);
+      document.removeEventListener("keydown", handleKey, true);
     };
   }, [onClose]);
 
@@ -49,7 +51,7 @@ export function ServerContextMenu({
     setPos({ left, top });
   }, [x, y]);
 
-  return createPortal(
+  return (
     <div
       ref={ref}
       className="theme-modal-scope theme-panel theme-border fixed z-[60] bg-zinc-900/98 border border-zinc-700/60 rounded-xl shadow-2xl py-1 w-44 backdrop-blur-xl animate-scale-in"
@@ -86,7 +88,6 @@ export function ServerContextMenu({
         {t("Load Region")}
       </button>
     </div>
-    ,
-    document.body
+    
   );
 }

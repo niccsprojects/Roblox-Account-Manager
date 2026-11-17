@@ -1,14 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useStore } from "../../store";
-import { useModalClose } from "../../hooks/useModalClose";
 import { SlidingTabBar } from "../ui/SlidingTabBar";
 import { Select } from "../ui/Select";
 import { NumericInput } from "../ui/NumericInput";
 import { tr, useTr } from "../../i18n/text";
 import { X, ChevronRight } from "lucide-react";
+import { Modal, ModalTitle } from "../ui/Modal";
 
 interface NexusAccount {
   username: string;
@@ -44,7 +43,6 @@ type TabId = "control" | "settings" | "help";
 
 export function NexusDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const store = useStore();
-  const { visible, closing, handleClose } = useModalClose(open, onClose);
   const [tab, setTab] = useState<TabId>("control");
   const [status, setStatus] = useState<NexusStatus>({ running: false, port: null, connected_count: 0 });
   const [accounts, setAccounts] = useState<NexusAccount[]>([]);
@@ -114,12 +112,6 @@ export function NexusDialog({ open, onClose }: { open: boolean; onClose: () => v
       setSMaxInstances(parseInt(s.AccountControl.MaxInstances) || 10);
     }
     setSettingsLoaded(true);
-
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape" && !e.defaultPrevented) handleClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
   useEffect(() => {
@@ -160,7 +152,6 @@ export function NexusDialog({ open, onClose }: { open: boolean; onClose: () => v
     }
   }, [selectedUsername, accounts]);
 
-  if (!visible) return null;
 
   async function handleStartStop() {
     try {
@@ -302,20 +293,15 @@ export function NexusDialog({ open, onClose }: { open: boolean; onClose: () => v
   ];
 
   return (
-    <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm ${closing ? "animate-fade-out" : "animate-fade-in"}`}
-      onClick={handleClose}
+    <Modal
+      open={open}
+      onClose={onClose}
+      className="theme-modal-scope theme-panel theme-border bg-zinc-900 border border-zinc-800/80 rounded-2xl shadow-2xl w-[780px] h-[580px] flex flex-col overflow-hidden"
     >
-      <div
-        className={`theme-modal-scope theme-panel theme-border bg-zinc-900 border border-zinc-800/80 rounded-2xl shadow-2xl w-[780px] h-[580px] flex flex-col overflow-hidden ${closing ? "animate-scale-out" : "animate-scale-in"}`}
-        onClick={(e) => {
-          e.stopPropagation();
-          setContextMenu(null);
-        }}
-      >
+      <div className="contents" onClick={() => setContextMenu(null)}>
         <div className="flex items-center justify-between px-5 pt-4 pb-2 shrink-0">
           <div className="flex items-center gap-3">
-            <h2 className="text-[15px] font-semibold text-zinc-100 tracking-tight">{tr("Account Control")}</h2>
+            <ModalTitle className="text-[15px] font-semibold text-zinc-100 tracking-tight">{tr("Account Control")}</ModalTitle>
             <div className="flex items-center gap-1.5">
               <div className={`w-1.5 h-1.5 rounded-full ${status.running ? "bg-emerald-400" : "bg-zinc-600"}`} />
               <span className="text-[10px] text-zinc-500 font-mono">
@@ -336,7 +322,7 @@ export function NexusDialog({ open, onClose }: { open: boolean; onClose: () => v
             >
               {status.running ? tr("Stop") : tr("Start")}
             </button>
-            <button onClick={handleClose} className="p-1 rounded-md text-zinc-600 hover:text-zinc-400 hover:bg-zinc-800 transition-colors">
+            <button onClick={onClose} className="p-1 rounded-md text-zinc-600 hover:text-zinc-400 hover:bg-zinc-800 transition-colors">
               <X size={16} strokeWidth={2} />
             </button>
           </div>
@@ -444,7 +430,7 @@ export function NexusDialog({ open, onClose }: { open: boolean; onClose: () => v
           {tab === "help" && <HelpPanel />}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -772,8 +758,7 @@ function ControlPanel({
         )}
       </div>
 
-      {contextMenu &&
-        createPortal(
+      {contextMenu && (
           <div
             className="theme-modal-scope theme-panel theme-border fixed z-100 bg-zinc-900 border border-zinc-700/60 rounded-lg shadow-xl py-1 min-w-[140px] animate-scale-in"
             style={{
@@ -802,8 +787,7 @@ function ControlPanel({
             >
               {t("Remove")}
             </button>
-          </div>,
-          document.body
+          </div>
         )}
     </div>
   );

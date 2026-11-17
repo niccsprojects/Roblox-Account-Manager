@@ -2,13 +2,13 @@ import { useState, useEffect, useCallback } from "react";
 import { X } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { useStore } from "../../store";
-import { useModalClose } from "../../hooks/useModalClose";
 import { SectionHeader } from "../ui/SectionHeader";
 import { UtilInput } from "../ui/UtilInput";
 import { UtilButton } from "../ui/UtilButton";
 import { Select } from "../ui/Select";
 import { useConfirm } from "../../hooks/usePrompt";
 import { useTr } from "../../i18n/text";
+import { Modal, ModalTitle } from "../ui/Modal";
 
 interface BlockedUser {
   userId: number;
@@ -29,7 +29,6 @@ export function AccountUtilsDialog({ open, onClose }: { open: boolean; onClose: 
   const t = useTr();
   const store = useStore();
   const confirm = useConfirm();
-  const { visible, closing, handleClose } = useModalClose(open, onClose);
   const account = store.selectedAccount;
 
   const [robux, setRobux] = useState<number | null>(null);
@@ -110,15 +109,9 @@ export function AccountUtilsDialog({ open, onClose }: { open: boolean; onClose: 
         }
       } catch {}
     })();
-
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape" && !e.defaultPrevented) handleClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
   }, [open, account?.UserID]);
 
-  if (!visible || !account) return null;
+  if (!account) return null;
 
   const avatarUrl = store.avatarUrls.get(account.UserID);
 
@@ -400,266 +393,262 @@ export function AccountUtilsDialog({ open, onClose }: { open: boolean; onClose: 
   ];
 
   return (
-    <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm ${closing ? "animate-fade-out" : "animate-fade-in"}`}
-      onClick={handleClose}
+    <Modal
+      open={open}
+      onClose={onClose}
+      className="theme-modal-scope theme-panel theme-border bg-zinc-900 border border-zinc-800/80 rounded-2xl shadow-2xl w-[540px] max-h-[600px] flex flex-col overflow-hidden"
     >
-      <div
-        className={`theme-modal-scope theme-panel theme-border bg-zinc-900 border border-zinc-800/80 rounded-2xl shadow-2xl w-[540px] max-h-[600px] flex flex-col overflow-hidden ${closing ? "animate-scale-out" : "animate-scale-in"}`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-5 pt-4 pb-3 shrink-0">
-          <h2 className="text-sm font-semibold text-zinc-100">{t("Account Utilities")}</h2>
-          <button onClick={handleClose} className="text-zinc-600 hover:text-zinc-400 transition-colors">
-            <X size={16} strokeWidth={2} />
-          </button>
+      <div className="flex items-center justify-between px-5 pt-4 pb-3 shrink-0">
+        <ModalTitle className="text-sm font-semibold text-zinc-100">{t("Account Utilities")}</ModalTitle>
+        <button onClick={onClose} className="text-zinc-600 hover:text-zinc-400 transition-colors">
+          <X size={16} strokeWidth={2} />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-5 pb-5">
+        <div className="flex items-center gap-3 p-3 bg-zinc-800/40 rounded-xl mb-1">
+          {avatarUrl ? (
+            <img src={avatarUrl} alt="" className="w-10 h-10 rounded-full bg-zinc-700" />
+          ) : (
+            <div className="w-10 h-10 rounded-full bg-zinc-700" />
+          )}
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-medium text-zinc-100 truncate">
+              {account.Alias || account.Username}
+            </div>
+            <div className="flex items-center gap-3 text-[11px] text-zinc-500">
+              <span className="font-mono">{account.UserID}</span>
+              {robux !== null && <span>R$ {robux.toLocaleString()}</span>}
+              <span>{emailStatus}</span>
+            </div>
+          </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 pb-5">
-          <div className="flex items-center gap-3 p-3 bg-zinc-800/40 rounded-xl mb-1">
-            {avatarUrl ? (
-              <img src={avatarUrl} alt="" className="w-10 h-10 rounded-full bg-zinc-700" />
-            ) : (
-              <div className="w-10 h-10 rounded-full bg-zinc-700" />
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-medium text-zinc-100 truncate">
-                {account.Alias || account.Username}
-              </div>
-              <div className="flex items-center gap-3 text-[11px] text-zinc-500">
-                <span className="font-mono">{account.UserID}</span>
-                {robux !== null && <span>R$ {robux.toLocaleString()}</span>}
-                <span>{emailStatus}</span>
-              </div>
-            </div>
-          </div>
-
-          <SectionHeader>Profile</SectionHeader>
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <div className="flex-1">
-                <UtilInput
-                  value={displayName}
-                  onChange={setDisplayName}
-                  placeholder="Display Name"
-                />
-              </div>
-              <UtilButton onClick={handleSetDisplayName} disabled={loading === "display"}>
-                Set
-              </UtilButton>
-            </div>
-            <div className="flex items-center gap-2">
-              <label className="text-xs text-zinc-400 shrink-0 w-28">{t("Follow Privacy")}</label>
-              <Select
-                value={followPrivacy}
-                options={privacyOptions}
-                onChange={handleFollowPrivacy}
-                className="flex-1"
+        <SectionHeader>Profile</SectionHeader>
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <div className="flex-1">
+              <UtilInput
+                value={displayName}
+                onChange={setDisplayName}
+                placeholder="Display Name"
               />
             </div>
-            <div className="flex items-center gap-2">
-              <label className="text-xs text-zinc-400 shrink-0 w-28">{t("Private Servers")}</label>
-              <Select
-                value={privateServerPrivacy}
-                options={privateServerPrivacyOptions}
-                onChange={handlePrivateServerPrivacy}
-                className="flex-1"
+            <UtilButton onClick={handleSetDisplayName} disabled={loading === "display"}>
+              Set
+            </UtilButton>
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="text-xs text-zinc-400 shrink-0 w-28">{t("Follow Privacy")}</label>
+            <Select
+              value={followPrivacy}
+              options={privacyOptions}
+              onChange={handleFollowPrivacy}
+              className="flex-1"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="text-xs text-zinc-400 shrink-0 w-28">{t("Private Servers")}</label>
+            <Select
+              value={privateServerPrivacy}
+              options={privateServerPrivacyOptions}
+              onChange={handlePrivateServerPrivacy}
+              className="flex-1"
+            />
+          </div>
+        </div>
+
+        <SectionHeader>Security</SectionHeader>
+        <div className="space-y-2">
+          <UtilInput
+            value={currentPassword}
+            onChange={setCurrentPassword}
+            placeholder="Current Password"
+            type="password"
+          />
+          <div className="flex items-center gap-2">
+            <div className="flex-1">
+              <UtilInput
+                value={newPassword}
+                onChange={setNewPassword}
+                placeholder="New Password"
+                type="password"
               />
             </div>
-          </div>
-
-          <SectionHeader>Security</SectionHeader>
-          <div className="space-y-2">
-            <UtilInput
-              value={currentPassword}
-              onChange={setCurrentPassword}
-              placeholder="Current Password"
-              type="password"
-            />
-            <div className="flex items-center gap-2">
-              <div className="flex-1">
-                <UtilInput
-                  value={newPassword}
-                  onChange={setNewPassword}
-                  placeholder="New Password"
-                  type="password"
-                />
-              </div>
-              <UtilButton onClick={handleChangePassword} disabled={loading === "password"}>
-                Change Password
-              </UtilButton>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="flex-1">
-                <UtilInput
-                  value={emailInput}
-                  onChange={setEmailInput}
-                  placeholder="New Email (requires current password)"
-                />
-              </div>
-              <UtilButton onClick={handleChangeEmail} disabled={loading === "email"}>
-                Change Email
-              </UtilButton>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="flex-1">
-                <UtilInput
-                  value={pinInput}
-                  onChange={(v) => setPinInput(v.replace(/\D/g, "").slice(0, 4))}
-                  placeholder="PIN (4 digits)"
-                  onKeyDown={(e) => { if (e.key === "Enter") handleUnlockPin(); }}
-                />
-              </div>
-              <UtilButton onClick={handleUnlockPin} disabled={loading === "pin"}>
-                Unlock
-              </UtilButton>
-            </div>
-            <UtilButton onClick={handleSignOut} disabled={loading === "signout"} variant="danger">
-              Sign out of other sessions
+            <UtilButton onClick={handleChangePassword} disabled={loading === "password"}>
+              Change Password
             </UtilButton>
           </div>
-
-          <SectionHeader>Social</SectionHeader>
-          <div className="space-y-2">
-            <UtilInput
-              value={targetUsername}
-              onChange={setTargetUsername}
-              placeholder="Username"
-            />
-            <div className="flex items-center gap-2">
-              <UtilButton onClick={handleBlock} disabled={!!loading} variant="danger">
-                Block
-              </UtilButton>
-              <UtilButton onClick={handleAddFriend} disabled={!!loading} variant="success">
-                Add Friend
-              </UtilButton>
+          <div className="flex items-center gap-2">
+            <div className="flex-1">
+              <UtilInput
+                value={emailInput}
+                onChange={setEmailInput}
+                placeholder="New Email (requires current password)"
+              />
             </div>
-            <button
-              onClick={handleLoadBlocked}
-              className="text-[11px] text-zinc-500 hover:text-zinc-300 transition-colors"
-            >
-              {blockedExpanded ? t("Hide") : t("View")} {t("Blocked Users")}
-            </button>
-            {blockedExpanded && (
-              <div className="bg-zinc-800/30 rounded-lg p-2 space-y-1 max-h-[120px] overflow-y-auto">
-                {blockedError && (
-                  <p className="text-[11px] text-zinc-500">{blockedError}</p>
-                )}
-                {blockedUsers.length === 0 && !blockedError && (
-                  <p className="text-[11px] text-zinc-500">{t("No blocked users")}</p>
-                )}
-                {blockedUsers.map((u) => (
-                  <div key={u.userId} className="flex items-center justify-between">
-                    <span className="text-xs text-zinc-300">{u.name}</span>
-                    <button
-                      onClick={() => handleUnblock(u.userId, u.name)}
-                      className="text-[10px] text-red-400/60 hover:text-red-400 transition-colors"
-                    >
-                      {t("Unblock")}
-                    </button>
-                  </div>
-                ))}
-                {blockedUsers.length > 0 && (
-                  <button
-                    onClick={handleUnblockAll}
-                    disabled={loading === "unblockall"}
-                    className="text-[10px] text-red-400/60 hover:text-red-400 transition-colors mt-1"
-                  >
-                    {t("Unblock All ({{count}})", { count: blockedUsers.length })}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          <SectionHeader>Outfits</SectionHeader>
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <div className="flex-1">
-                <UtilInput
-                  value={outfitUsername}
-                  onChange={setOutfitUsername}
-                  placeholder="Username"
-                />
-              </div>
-              <UtilButton onClick={handleLoadOutfits} disabled={loading === "outfits"}>
-                Load Outfits
-              </UtilButton>
-            </div>
-            {outfitsLoaded && (
-              <div className="bg-zinc-800/30 rounded-lg p-2 max-h-[140px] overflow-y-auto space-y-0.5">
-                {outfits.length === 0 && (
-                  <p className="text-[11px] text-zinc-500">{t("No outfits found")}</p>
-                )}
-                {outfits.map((o) => (
-                  <button
-                    key={o.id}
-                    onClick={() => setSelectedOutfit(o.id)}
-                    className={`w-full text-left px-2 py-1 rounded text-xs transition-colors ${
-                      selectedOutfit === o.id
-                        ? "bg-[var(--textboxes-bg)] text-[var(--accent-color)]"
-                        : "text-zinc-300 hover:bg-zinc-700/50"
-                    }`}
-                  >
-                    {o.name}
-                  </button>
-                ))}
-              </div>
-            )}
-            {selectedOutfit !== null && (
-              <UtilButton onClick={handleWearOutfit} disabled={loading === "wear"}>
-                Wear Outfit
-              </UtilButton>
-            )}
-          </div>
-
-          <SectionHeader>Universe</SectionHeader>
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <div className="flex-1">
-                <UtilInput
-                  value={universeIdInput}
-                  onChange={setUniverseIdInput}
-                  placeholder="Universe ID"
-                />
-              </div>
-              <UtilButton onClick={handleLoadUniversePlaces} disabled={loading === "universe"}>
-                Load Places
-              </UtilButton>
-            </div>
-            {universePlaces.length > 0 && (
-              <div className="bg-zinc-800/30 rounded-lg p-2 max-h-[120px] overflow-y-auto space-y-0.5">
-                {universePlaces.map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => {
-                      store.setPlaceId(String(p.id));
-                      store.addToast(t("Place set to {{id}}", { id: p.id }));
-                    }}
-                    className="w-full text-left px-2 py-1 rounded text-xs text-zinc-300 hover:bg-zinc-700/50 transition-colors"
-                  >
-                    {p.name} ({p.id})
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <SectionHeader>Custom Avatar JSON</SectionHeader>
-          <div className="space-y-2">
-            <textarea
-              value={avatarJsonInput}
-              onChange={(e) => setAvatarJsonInput(e.target.value)}
-              placeholder='{"assets":[{"id":12345}]}'
-              className="w-full min-h-[80px] p-2 bg-zinc-800/50 border border-zinc-700/50 rounded-lg text-xs text-zinc-300 font-mono placeholder-zinc-600 resize-none focus:outline-none focus:border-zinc-600 transition-colors"
-              spellCheck={false}
-            />
-            <UtilButton onClick={handleWearCustomAvatar} disabled={loading === "custom_avatar"}>
-              Apply Avatar JSON
+            <UtilButton onClick={handleChangeEmail} disabled={loading === "email"}>
+              Change Email
             </UtilButton>
           </div>
+          <div className="flex items-center gap-2">
+            <div className="flex-1">
+              <UtilInput
+                value={pinInput}
+                onChange={(v) => setPinInput(v.replace(/\D/g, "").slice(0, 4))}
+                placeholder="PIN (4 digits)"
+                onKeyDown={(e) => { if (e.key === "Enter") handleUnlockPin(); }}
+              />
+            </div>
+            <UtilButton onClick={handleUnlockPin} disabled={loading === "pin"}>
+              Unlock
+            </UtilButton>
+          </div>
+          <UtilButton onClick={handleSignOut} disabled={loading === "signout"} variant="danger">
+            Sign out of other sessions
+          </UtilButton>
+        </div>
+
+        <SectionHeader>Social</SectionHeader>
+        <div className="space-y-2">
+          <UtilInput
+            value={targetUsername}
+            onChange={setTargetUsername}
+            placeholder="Username"
+          />
+          <div className="flex items-center gap-2">
+            <UtilButton onClick={handleBlock} disabled={!!loading} variant="danger">
+              Block
+            </UtilButton>
+            <UtilButton onClick={handleAddFriend} disabled={!!loading} variant="success">
+              Add Friend
+            </UtilButton>
+          </div>
+          <button
+            onClick={handleLoadBlocked}
+            className="text-[11px] text-zinc-500 hover:text-zinc-300 transition-colors"
+          >
+            {blockedExpanded ? t("Hide") : t("View")} {t("Blocked Users")}
+          </button>
+          {blockedExpanded && (
+            <div className="bg-zinc-800/30 rounded-lg p-2 space-y-1 max-h-[120px] overflow-y-auto">
+              {blockedError && (
+                <p className="text-[11px] text-zinc-500">{blockedError}</p>
+              )}
+              {blockedUsers.length === 0 && !blockedError && (
+                <p className="text-[11px] text-zinc-500">{t("No blocked users")}</p>
+              )}
+              {blockedUsers.map((u) => (
+                <div key={u.userId} className="flex items-center justify-between">
+                  <span className="text-xs text-zinc-300">{u.name}</span>
+                  <button
+                    onClick={() => handleUnblock(u.userId, u.name)}
+                    className="text-[10px] text-red-400/60 hover:text-red-400 transition-colors"
+                  >
+                    {t("Unblock")}
+                  </button>
+                </div>
+              ))}
+              {blockedUsers.length > 0 && (
+                <button
+                  onClick={handleUnblockAll}
+                  disabled={loading === "unblockall"}
+                  className="text-[10px] text-red-400/60 hover:text-red-400 transition-colors mt-1"
+                >
+                  {t("Unblock All ({{count}})", { count: blockedUsers.length })}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <SectionHeader>Outfits</SectionHeader>
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <div className="flex-1">
+              <UtilInput
+                value={outfitUsername}
+                onChange={setOutfitUsername}
+                placeholder="Username"
+              />
+            </div>
+            <UtilButton onClick={handleLoadOutfits} disabled={loading === "outfits"}>
+              Load Outfits
+            </UtilButton>
+          </div>
+          {outfitsLoaded && (
+            <div className="bg-zinc-800/30 rounded-lg p-2 max-h-[140px] overflow-y-auto space-y-0.5">
+              {outfits.length === 0 && (
+                <p className="text-[11px] text-zinc-500">{t("No outfits found")}</p>
+              )}
+              {outfits.map((o) => (
+                <button
+                  key={o.id}
+                  onClick={() => setSelectedOutfit(o.id)}
+                  className={`w-full text-left px-2 py-1 rounded text-xs transition-colors ${
+                    selectedOutfit === o.id
+                      ? "bg-[var(--textboxes-bg)] text-[var(--accent-color)]"
+                      : "text-zinc-300 hover:bg-zinc-700/50"
+                  }`}
+                >
+                  {o.name}
+                </button>
+              ))}
+            </div>
+          )}
+          {selectedOutfit !== null && (
+            <UtilButton onClick={handleWearOutfit} disabled={loading === "wear"}>
+              Wear Outfit
+            </UtilButton>
+          )}
+        </div>
+
+        <SectionHeader>Universe</SectionHeader>
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <div className="flex-1">
+              <UtilInput
+                value={universeIdInput}
+                onChange={setUniverseIdInput}
+                placeholder="Universe ID"
+              />
+            </div>
+            <UtilButton onClick={handleLoadUniversePlaces} disabled={loading === "universe"}>
+              Load Places
+            </UtilButton>
+          </div>
+          {universePlaces.length > 0 && (
+            <div className="bg-zinc-800/30 rounded-lg p-2 max-h-[120px] overflow-y-auto space-y-0.5">
+              {universePlaces.map((p) => (
+                <button
+                  key={p.id}
+                  onClick={() => {
+                    store.setPlaceId(String(p.id));
+                    store.addToast(t("Place set to {{id}}", { id: p.id }));
+                  }}
+                  className="w-full text-left px-2 py-1 rounded text-xs text-zinc-300 hover:bg-zinc-700/50 transition-colors"
+                >
+                  {p.name} ({p.id})
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <SectionHeader>Custom Avatar JSON</SectionHeader>
+        <div className="space-y-2">
+          <textarea
+            value={avatarJsonInput}
+            onChange={(e) => setAvatarJsonInput(e.target.value)}
+            placeholder='{"assets":[{"id":12345}]}'
+            className="w-full min-h-[80px] p-2 bg-zinc-800/50 border border-zinc-700/50 rounded-lg text-xs text-zinc-300 font-mono placeholder-zinc-600 resize-none focus:outline-none focus:border-zinc-600 transition-colors"
+            spellCheck={false}
+          />
+          <UtilButton onClick={handleWearCustomAvatar} disabled={loading === "custom_avatar"}>
+            Apply Avatar JSON
+          </UtilButton>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }
