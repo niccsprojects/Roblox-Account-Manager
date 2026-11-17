@@ -6,6 +6,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { NumericInput } from "../ui/NumericInput";
 import { X, ChevronDown, Check } from "lucide-react";
 import { Modal, ModalTitle } from "../ui/Modal";
+import { DropdownMenu, MenuDivider, MenuEntry } from "../ui/Menu";
 
 interface BottingDialogProps {
   open: boolean;
@@ -124,9 +125,7 @@ export function BottingDialog({ open, onClose }: BottingDialogProps) {
   const [bottingStartError, setBottingStartError] = useState<string | null>(null);
   const [closingRoblox, setClosingRoblox] = useState(false);
   const [nowMs, setNowMs] = useState(Date.now());
-  const [playerMenuOpen, setPlayerMenuOpen] = useState(false);
   const [bottingLayout, setBottingLayout] = useState<"split" | "classic">("split");
-  const playerMenuRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -202,25 +201,6 @@ export function BottingDialog({ open, onClose }: BottingDialogProps) {
       setPlayerGraceMinutes(status.playerGraceMinutes);
     }
   }, [status?.active, status?.playerGraceMinutes, open]);
-
-  useEffect(() => {
-    if (!open) return;
-    setPlayerMenuOpen(false);
-  }, [open]);
-
-  useEffect(() => {
-    if (!playerMenuOpen) return;
-    function onMouseDown(e: MouseEvent) {
-      if (!playerMenuRef.current) return;
-      if (!playerMenuRef.current.contains(e.target as Node)) {
-        setPlayerMenuOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", onMouseDown);
-    return () => {
-      document.removeEventListener("mousedown", onMouseDown);
-    };
-  }, [playerMenuOpen]);
 
   async function saveDraft(
     nextPlaceId: string,
@@ -541,6 +521,65 @@ export function BottingDialog({ open, onClose }: BottingDialogProps) {
   }, [liveUserIdSet]);
 
 
+  const playerMenu = (
+    <DropdownMenu
+      triggerClassName="group sidebar-input text-xs flex items-center justify-between gap-2 hover:brightness-110 transition-all"
+      trigger={
+        <>
+          <span className="truncate">{playerAccountLabel}</span>
+          <ChevronDown size={14} strokeWidth={2} className="theme-muted transition-transform duration-150 group-data-open:rotate-180" />
+        </>
+      }
+      align="start"
+      panelClassName="rounded-lg border theme-border theme-panel shadow-2xl overflow-hidden outline-none"
+      className="w-(--anchor-width)"
+    >
+      <MenuEntry
+        onSelect={() => {
+          setPlayerUserIds([]);
+          void saveDraft(
+            placeId.trim(),
+            jobId.trim(),
+            launchData,
+            [],
+            intervalMinutes,
+            launchDelaySeconds,
+            playerGraceMinutes
+          );
+          if (status?.active) void store.setBottingPlayerAccounts([]);
+        }}
+        className={`w-full text-left px-3 py-2 text-[12px] transition-colors ${
+          playerUserIds.length === 0 ? "bg-[var(--textboxes-bg)] text-[var(--accent-color)]" : "text-[var(--panel-fg)]"
+        }`}
+        highlightClassName={playerUserIds.length === 0 ? "" : "bg-[var(--panel-soft)]"}
+      >
+        {t("None")}
+      </MenuEntry>
+      <MenuDivider className="h-px theme-border border-t" />
+      {selectedAccounts.map((a) => {
+        const active = playerUserIds.includes(a.UserID);
+        return (
+          <MenuEntry
+            key={a.UserID}
+            keepOpen
+            onSelect={() => {
+              void handleTogglePlayer(a.UserID);
+            }}
+            className={`w-full text-left px-3 py-2 text-[12px] transition-colors ${
+              active ? "bg-[var(--textboxes-bg)] text-[var(--accent-color)]" : "text-[var(--panel-fg)]"
+            }`}
+            highlightClassName={active ? "" : "bg-[var(--panel-soft)]"}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate">{a.Alias || a.Username}</span>
+              {active ? <span className="text-[11px] opacity-80">{t("Selected")}</span> : null}
+            </div>
+          </MenuEntry>
+        );
+      })}
+    </DropdownMenu>
+  );
+
   return (
     <Modal
       open={open}
@@ -633,9 +672,7 @@ export function BottingDialog({ open, onClose }: BottingDialogProps) {
             <div className="lg:col-span-4 min-h-0 animate-slide-left">
               <div className="theme-surface rounded-2xl border theme-border h-full p-3 shadow-[0_22px_50px_rgba(0,0,0,0.23)] overflow-y-auto space-y-3">
                 <section
-                  className={`theme-surface rounded-xl border theme-border p-3 relative ${
-                    playerMenuOpen ? "z-30" : "z-10"
-                  }`}
+                  className="theme-surface rounded-xl border theme-border p-3 relative z-10"
                 >
                   <div className="text-[13px] font-medium text-[var(--panel-fg)] mb-2">{t("Targets")}</div>
                   <div className="flex flex-wrap gap-1.5 mb-2">
@@ -656,75 +693,7 @@ export function BottingDialog({ open, onClose }: BottingDialogProps) {
                   </div>
                   <div className="flex items-center gap-2">
                     <label className="text-[11px] theme-muted w-24 shrink-0">{t("Main accounts")}</label>
-                    <div ref={playerMenuRef} className="relative w-full">
-                      <button
-                        type="button"
-                        onClick={() => setPlayerMenuOpen((v) => !v)}
-                        className="sidebar-input text-xs flex items-center justify-between gap-2 hover:brightness-110 transition-all"
-                        aria-haspopup="listbox"
-                        aria-expanded={playerMenuOpen}
-                      >
-                        <span className="truncate">{playerAccountLabel}</span>
-                        <ChevronDown size={14} strokeWidth={2} className={`theme-muted transition-transform duration-150 ${playerMenuOpen ? "rotate-180" : ""}`} />
-                      </button>
-                      <div
-                        className={`absolute left-0 right-0 top-[calc(100%+6px)] z-20 rounded-lg border theme-border theme-panel shadow-2xl overflow-hidden transition-all duration-150 ${
-                          playerMenuOpen
-                            ? "opacity-100 translate-y-0 pointer-events-auto"
-                            : "opacity-0 -translate-y-1 pointer-events-none"
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPlayerUserIds([]);
-                            void saveDraft(
-                              placeId.trim(),
-                              jobId.trim(),
-                              launchData,
-                              [],
-                              intervalMinutes,
-                              launchDelaySeconds,
-                              playerGraceMinutes
-                            );
-                            if (status?.active) void store.setBottingPlayerAccounts([]);
-                            setPlayerMenuOpen(false);
-                          }}
-                          className={`w-full text-left px-3 py-2 text-[12px] transition-colors ${
-                            playerUserIds.length === 0
-                              ? "bg-[var(--textboxes-bg)] text-[var(--accent-color)]"
-                              : "text-[var(--panel-fg)] hover:bg-[var(--panel-soft)]"
-                          }`}
-                        >
-                          {t("None")}
-                        </button>
-                        <div className="h-px theme-border border-t" />
-                        {selectedAccounts.map((a) => {
-                          const active = playerUserIds.includes(a.UserID);
-                          return (
-                            <button
-                              key={a.UserID}
-                              type="button"
-                              onClick={() => {
-                                void handleTogglePlayer(a.UserID);
-                              }}
-                              className={`w-full text-left px-3 py-2 text-[12px] transition-colors ${
-                                active
-                                  ? "bg-[var(--textboxes-bg)] text-[var(--accent-color)]"
-                                  : "text-[var(--panel-fg)] hover:bg-[var(--panel-soft)]"
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="truncate">{a.Alias || a.Username}</span>
-                                {active ? (
-                                  <span className="text-[11px] opacity-80">{t("Selected")}</span>
-                                ) : null}
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
+                    {playerMenu}
                   </div>
                 </section>
 
@@ -1373,9 +1342,7 @@ export function BottingDialog({ open, onClose }: BottingDialogProps) {
         {!useSplitLayout ? (
           <>
         <section
-          className={`theme-surface rounded-xl border theme-border p-3 animate-fade-in relative ${
-            playerMenuOpen ? "z-30" : "z-10"
-          }`}
+          className="theme-surface rounded-xl border theme-border p-3 animate-fade-in relative z-10"
         >
           <div className="text-[13px] font-medium text-[var(--panel-fg)] mb-2">{t("Targets")}</div>
           <div className="flex flex-wrap gap-1.5 mb-2">
@@ -1396,75 +1363,7 @@ export function BottingDialog({ open, onClose }: BottingDialogProps) {
           </div>
           <div className="flex items-center gap-2">
             <label className="text-[11px] theme-muted w-24 shrink-0">{t("Main accounts")}</label>
-            <div ref={playerMenuRef} className="relative w-full">
-              <button
-                type="button"
-                onClick={() => setPlayerMenuOpen((v) => !v)}
-                className="sidebar-input text-xs flex items-center justify-between gap-2 hover:brightness-110 transition-all"
-                aria-haspopup="listbox"
-                aria-expanded={playerMenuOpen}
-              >
-                <span className="truncate">{playerAccountLabel}</span>
-                <ChevronDown size={14} strokeWidth={2} className={`theme-muted transition-transform duration-150 ${playerMenuOpen ? "rotate-180" : ""}`} />
-              </button>
-              <div
-                className={`absolute left-0 right-0 top-[calc(100%+6px)] z-20 rounded-lg border theme-border theme-panel shadow-2xl overflow-hidden transition-all duration-150 ${
-                  playerMenuOpen
-                    ? "opacity-100 translate-y-0 pointer-events-auto"
-                    : "opacity-0 -translate-y-1 pointer-events-none"
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPlayerUserIds([]);
-                    void saveDraft(
-                      placeId.trim(),
-                      jobId.trim(),
-                      launchData,
-                      [],
-                      intervalMinutes,
-                      launchDelaySeconds,
-                      playerGraceMinutes
-                    );
-                    if (status?.active) void store.setBottingPlayerAccounts([]);
-                    setPlayerMenuOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-2 text-[12px] transition-colors ${
-                    playerUserIds.length === 0
-                      ? "bg-[var(--textboxes-bg)] text-[var(--accent-color)]"
-                      : "text-[var(--panel-fg)] hover:bg-[var(--panel-soft)]"
-                  }`}
-                >
-                  {t("None")}
-                </button>
-                <div className="h-px theme-border border-t" />
-                {selectedAccounts.map((a) => {
-                  const active = playerUserIds.includes(a.UserID);
-                  return (
-                    <button
-                      key={a.UserID}
-                      type="button"
-                      onClick={() => {
-                        void handleTogglePlayer(a.UserID);
-                      }}
-                      className={`w-full text-left px-3 py-2 text-[12px] transition-colors ${
-                        active
-                          ? "bg-[var(--textboxes-bg)] text-[var(--accent-color)]"
-                          : "text-[var(--panel-fg)] hover:bg-[var(--panel-soft)]"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate">{a.Alias || a.Username}</span>
-                        {active ? (
-                          <span className="text-[11px] opacity-80">{t("Selected")}</span>
-                        ) : null}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            {playerMenu}
           </div>
         </section>
 

@@ -12,6 +12,7 @@ import { Select } from "../ui/Select";
 import { MONO_GOOGLE_PRESETS, SANS_GOOGLE_PRESETS, googlePresetToSpec } from "../../fontPresets";
 import type { ThemeFontSpec } from "../../types";
 import { Modal, ModalTitle } from "../ui/Modal";
+import { DropdownMenu, MenuDivider, MenuEntry } from "../ui/Menu";
 
 type Category = "Accounts" | "Buttons" | "Forms" | "Text Boxes" | "Labels" | "Fonts";
 type PresetSource = "builtin" | "custom";
@@ -57,9 +58,7 @@ export function ThemeEditorDialog({ open, onClose }: { open: boolean; onClose: (
   const [savedTheme, setSavedTheme] = useState<ThemeData>({ ...DEFAULT_THEME });
   const [customPresets, setCustomPresets] = useState<CustomThemePreset[]>([]);
   const [presetId, setPresetId] = useState(`${BUILTIN_PREFIX}${THEME_PRESETS[0].id}`);
-  const [presetMenuOpen, setPresetMenuOpen] = useState(false);
   const openThemeRef = useRef<ThemeData>({ ...DEFAULT_THEME });
-  const presetMenuRef = useRef<HTMLDivElement>(null);
 
   const presetOptions = useMemo<PresetOption[]>(() => {
     const builtIn = THEME_PRESETS.map((preset) => ({
@@ -113,25 +112,6 @@ export function ThemeEditorDialog({ open, onClose }: { open: boolean; onClose: (
       cancelled = true;
     };
   }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    setPresetMenuOpen(false);
-  }, [open]);
-
-  useEffect(() => {
-    if (!presetMenuOpen) return;
-    function onMouseDown(e: MouseEvent) {
-      if (!presetMenuRef.current) return;
-      if (!presetMenuRef.current.contains(e.target as Node)) {
-        setPresetMenuOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", onMouseDown);
-    return () => {
-      document.removeEventListener("mousedown", onMouseDown);
-    };
-  }, [presetMenuOpen]);
 
   useEffect(() => {
     if (presetOptions.length === 0) return;
@@ -249,7 +229,6 @@ export function ThemeEditorDialog({ open, onClose }: { open: boolean; onClose: (
   function handlePresetSelection(nextKey: string) {
     setPresetId(nextKey);
     applyPresetByKey(nextKey);
-    setPresetMenuOpen(false);
   }
 
   async function handleSavePreset() {
@@ -467,68 +446,63 @@ export function ThemeEditorDialog({ open, onClose }: { open: boolean; onClose: (
 
       <div className="px-5 pb-3 border-b theme-border shrink-0">
         <div className="grid grid-cols-1 gap-2">
-          <div ref={presetMenuRef} className="relative">
-            <button
-              onClick={() => setPresetMenuOpen((prev) => !prev)}
-              className="theme-input w-full px-3 py-1.5 rounded-lg text-xs flex items-center justify-between transition-all duration-150 hover:brightness-110"
-              aria-haspopup="listbox"
-              aria-expanded={presetMenuOpen}
-            >
-              <span className="truncate text-[var(--panel-fg)]">
-                {cleanPresetLabel(selectedPreset?.label ?? t("Select preset"))}
-              </span>
-              <ChevronDown size={12} strokeWidth={2} className={`theme-muted transition-transform duration-150 ${presetMenuOpen ? "rotate-180" : ""}`} />
-            </button>
-            <div
-              className={`absolute left-0 right-0 top-full mt-2 z-30 transition-all duration-150 origin-top ${
-                presetMenuOpen
-                  ? "opacity-100 scale-100 pointer-events-auto"
-                  : "opacity-0 scale-95 pointer-events-none"
-              }`}
-            >
-              <div className="theme-panel theme-border border rounded-xl shadow-2xl max-h-56 overflow-y-auto p-1.5">
-                <div className="px-2 py-1 text-[10px] uppercase tracking-wide theme-muted font-semibold">{t("Built-in")}</div>
-                {builtInPresetOptions.map((preset) => {
-                  const active = preset.key === presetId;
-                  return (
-                    <button
-                      key={preset.key}
-                      onClick={() => handlePresetSelection(preset.key)}
-                      className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs border transition-all duration-150 ${
-                        active
-                          ? "theme-accent-border bg-[var(--textboxes-bg)] text-[var(--panel-fg)]"
-                          : "border-transparent text-[var(--panel-fg)] hover:bg-[var(--panel-soft)]"
-                      }`}
-                    >
-                      {t(preset.label)}
-                    </button>
-                  );
-                })}
-                <div className="mx-2 my-1 border-t theme-border" />
-                <div className="px-2 py-1 text-[10px] uppercase tracking-wide theme-muted font-semibold">{t("Custom")}</div>
-                {customPresetOptions.length > 0 ? (
-                  customPresetOptions.map((preset) => {
-                    const active = preset.key === presetId;
-                    return (
-                      <button
-                        key={preset.key}
-                        onClick={() => handlePresetSelection(preset.key)}
-                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs border transition-all duration-150 ${
-                          active
-                            ? "theme-accent-border bg-[var(--textboxes-bg)] text-[var(--panel-fg)]"
-                            : "border-transparent text-[var(--panel-fg)] hover:bg-[var(--panel-soft)]"
-                        }`}
-                      >
-                        {t(cleanPresetLabel(preset.label))}
-                      </button>
-                    );
-                  })
-                ) : (
-                  <div className="px-2.5 py-2 text-[11px] theme-muted">{t("No custom presets yet")}</div>
-                )}
-              </div>
-            </div>
-          </div>
+          <DropdownMenu
+            triggerClassName="group theme-input w-full px-3 py-1.5 rounded-lg text-xs flex items-center justify-between transition-all duration-150 hover:brightness-110"
+            trigger={
+              <>
+                <span className="truncate text-[var(--panel-fg)]">
+                  {cleanPresetLabel(selectedPreset?.label ?? t("Select preset"))}
+                </span>
+                <ChevronDown size={12} strokeWidth={2} className="theme-muted transition-transform duration-150 group-data-open:rotate-180" />
+              </>
+            }
+            align="start"
+            sideOffset={8}
+            panelClassName="theme-panel theme-border border rounded-xl shadow-2xl outline-none"
+            className="w-(--anchor-width) max-h-56 overflow-y-auto p-1.5"
+          >
+            <div className="px-2 py-1 text-[10px] uppercase tracking-wide theme-muted font-semibold">{t("Built-in")}</div>
+            {builtInPresetOptions.map((preset) => {
+              const active = preset.key === presetId;
+              return (
+                <MenuEntry
+                  key={preset.key}
+                  onSelect={() => handlePresetSelection(preset.key)}
+                  className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs border transition-all duration-150 ${
+                    active
+                      ? "theme-accent-border bg-[var(--textboxes-bg)] text-[var(--panel-fg)]"
+                      : "border-transparent text-[var(--panel-fg)]"
+                  }`}
+                  highlightClassName={active ? "" : "bg-[var(--panel-soft)]"}
+                >
+                  {t(preset.label)}
+                </MenuEntry>
+              );
+            })}
+            <MenuDivider className="mx-2 my-1 border-t theme-border" />
+            <div className="px-2 py-1 text-[10px] uppercase tracking-wide theme-muted font-semibold">{t("Custom")}</div>
+            {customPresetOptions.length > 0 ? (
+              customPresetOptions.map((preset) => {
+                const active = preset.key === presetId;
+                return (
+                  <MenuEntry
+                    key={preset.key}
+                    onSelect={() => handlePresetSelection(preset.key)}
+                    className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs border transition-all duration-150 ${
+                      active
+                        ? "theme-accent-border bg-[var(--textboxes-bg)] text-[var(--panel-fg)]"
+                        : "border-transparent text-[var(--panel-fg)]"
+                    }`}
+                    highlightClassName={active ? "" : "bg-[var(--panel-soft)]"}
+                  >
+                    {t(cleanPresetLabel(preset.label))}
+                  </MenuEntry>
+                );
+              })
+            ) : (
+              <div className="px-2.5 py-2 text-[11px] theme-muted">{t("No custom presets yet")}</div>
+            )}
+          </DropdownMenu>
           <div className="flex flex-wrap gap-2">
             <button
               onClick={handleSavePreset}

@@ -7,6 +7,7 @@ import {
   MenuSub,
   MenuSubContent,
   MenuSubTrigger,
+  MenuTrigger,
   createMenuController,
 } from "@ui-sdk/react/menu";
 import { useTr } from "../../i18n/text";
@@ -29,19 +30,24 @@ const focusRing =
 export function MenuEntry({
   onSelect,
   className = "",
+  highlightClassName = "bg-[var(--row-hover)]",
+  keepOpen = false,
   children,
 }: {
   onSelect: () => void;
   className?: string;
+  highlightClassName?: string;
+  keepOpen?: boolean;
   children: ReactNode;
 }) {
   return (
     <SdkMenuItem
+      closeOnSelect={!keepOpen}
       onSelect={() => {
         onSelect();
       }}
       className={({ highlighted }) =>
-        `cursor-default ${focusRing} ${highlighted ? "bg-[var(--row-hover)]" : ""} ${className}`
+        `cursor-default ${focusRing} ${highlighted ? highlightClassName : ""} ${className}`
       }
     >
       {children}
@@ -125,6 +131,39 @@ export function ContextMenuPopup({
   return (
     <Menu controller={controller} modal={false}>
       <MenuContent side="bottom" align="start" sideOffset={0} collisionPadding={8} className={`${menuPanelClass} ${className}`}>
+        {children}
+      </MenuContent>
+    </Menu>
+  );
+}
+
+export function DropdownMenu({
+  trigger,
+  triggerClassName = "",
+  triggerLabel,
+  className = "",
+  panelClassName = menuPanelClass,
+  side = "bottom",
+  align = "end",
+  sideOffset = 6,
+  children,
+}: {
+  trigger: ReactNode;
+  triggerClassName?: string | ((state: { open: boolean }) => string);
+  triggerLabel?: string;
+  className?: string;
+  panelClassName?: string;
+  side?: "top" | "bottom";
+  align?: "start" | "center" | "end";
+  sideOffset?: number;
+  children: ReactNode;
+}) {
+  return (
+    <Menu>
+      <MenuTrigger className={triggerClassName} aria-label={triggerLabel}>
+        {trigger}
+      </MenuTrigger>
+      <MenuContent side={side} align={align} sideOffset={sideOffset} collisionPadding={8} className={`${panelClassName} ${className}`}>
         {children}
       </MenuContent>
     </Menu>

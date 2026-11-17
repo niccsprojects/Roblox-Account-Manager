@@ -33,7 +33,7 @@ import {
 } from "../../scripting/security";
 import { createScriptWorker } from "../../scripting/workerSource";
 import { Select } from "../ui/Select";
-import { ContextMenuPopup, MenuItems, type MenuItem } from "../ui/Menu";
+import { ContextMenuPopup, DropdownMenu, MenuDivider, MenuEntry, MenuItems, type MenuItem } from "../ui/Menu";
 import type {
   ManagedScript,
   ScriptLogEntry,
@@ -1237,7 +1237,6 @@ export function ScriptsDialog({ open, onClose }: ScriptsDialogProps) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [apiSearch, setApiSearch] = useState("");
   const [showUnsafe, setShowUnsafe] = useState(false);
-  const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [scriptContextMenu, setScriptContextMenu] = useState<ScriptContextMenuState | null>(null);
 
   const scriptsRef = useRef<ManagedScript[]>([]);
@@ -1246,7 +1245,6 @@ export function ScriptsDialog({ open, onClose }: ScriptsDialogProps) {
   const autoStartDoneRef = useRef(false);
   const scriptSecurityRef = useRef<Record<string, string>>({});
   const importRef = useRef<HTMLInputElement>(null);
-  const newMenuRef = useRef<HTMLDivElement>(null);
   const logsContainerRef = useRef<HTMLDivElement>(null);
   const latestLogIdRef = useRef<string | null>(null);
   const snapshotRef = useRef<ScriptWindowSnapshot>({
@@ -2446,36 +2444,6 @@ export function ScriptsDialog({ open, onClose }: ScriptsDialogProps) {
     }
   }, [selectedScript, draftDirty]);
 
-  useEffect(() => {
-    if (!open) {
-      setNewMenuOpen(false);
-    }
-  }, [open]);
-
-  useEffect(() => {
-    if (!newMenuOpen) return;
-
-    function handleMouseDown(event: MouseEvent) {
-      if (newMenuRef.current && !newMenuRef.current.contains(event.target as Node)) {
-        setNewMenuOpen(false);
-      }
-    }
-
-    function handleEsc(event: KeyboardEvent) {
-      if (event.key === "Escape" && !event.defaultPrevented) {
-        event.preventDefault();
-        setNewMenuOpen(false);
-      }
-    }
-
-    document.addEventListener("mousedown", handleMouseDown);
-    document.addEventListener("keydown", handleEsc, true);
-    return () => {
-      document.removeEventListener("mousedown", handleMouseDown);
-      document.removeEventListener("keydown", handleEsc, true);
-    };
-  }, [newMenuOpen]);
-
   const filteredScripts = useMemo(() => {
     const lower = query.trim().toLowerCase();
     const all = scripts.filter((script) => {
@@ -2922,75 +2890,66 @@ await ram.settings.set("endpoint", "http://127.0.0.1:3847/ram/bridge");
           </div>
 
           <div className="px-3 py-2 border-b theme-border flex items-center gap-1.5">
-            <div ref={newMenuRef} className="relative">
-              <button
-                onClick={() => setNewMenuOpen((prev) => !prev)}
-                className={`px-2.5 py-1 rounded-md border text-[11px] transition-all duration-200 ${
-                  newMenuOpen
+            <DropdownMenu
+              triggerClassName={({ open: menuOpen }) =>
+                `group px-2.5 py-1 rounded-md border text-[11px] transition-all duration-200 ${
+                  menuOpen
                     ? "bg-[var(--textboxes-bg)] border-[var(--accent-color)] text-[var(--panel-fg)]"
                     : "bg-zinc-800/40 border-zinc-700/60 text-zinc-300 hover:bg-zinc-700/50 hover:-translate-y-[1px]"
-                }`}
-              >
+                }`
+              }
+              trigger={
                 <span className="inline-flex items-center gap-1.5">
                   <Plus size={11} strokeWidth={2} />
                   {t("New")}
                   <ChevronDown
                     size={11}
                     strokeWidth={2}
-                    className={`transition-transform duration-200 ${newMenuOpen ? "rotate-180" : ""}`}
+                    className="transition-transform duration-200 group-data-open:rotate-180"
                   />
                 </span>
-              </button>
+              }
+              align="start"
+              panelClassName="theme-modal-scope theme-panel theme-border rounded-xl border border-zinc-700/60 bg-zinc-900/96 shadow-2xl overflow-hidden outline-none"
+              className="w-[230px]"
+            >
+              <MenuEntry
+                onSelect={() => void handleCreate("blank")}
+                className="w-full text-left px-3 py-2 text-[12px] text-zinc-200 transition-all duration-200"
+                highlightClassName="bg-[var(--row-hover)] !text-[var(--panel-fg)]"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Plus size={12} strokeWidth={2} className="text-sky-300" />
+                  {t("New Script")}
+                </span>
+              </MenuEntry>
 
-              {newMenuOpen && (
-                <div className="theme-modal-scope theme-panel theme-border absolute left-0 top-full mt-1.5 w-[230px] rounded-xl border border-zinc-700/60 bg-zinc-900/96 shadow-2xl overflow-hidden origin-top-left animate-scale-in">
-                  <button
-                    onClick={() => {
-                      setNewMenuOpen(false);
-                      void handleCreate("blank");
-                    }}
-                    className="w-full text-left px-3 py-2 text-[12px] text-zinc-200 hover:bg-zinc-800/75 transition-all duration-200"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <Plus size={12} strokeWidth={2} className="text-sky-300" />
-                      {t("New Script")}
-                    </span>
-                  </button>
+              <MenuDivider className="mx-2 my-1 border-t border-zinc-700/70" />
 
-                  <div className="mx-2 my-1 border-t border-zinc-700/70" />
+              <MenuEntry
+                onSelect={() => void handleCreate("monitor")}
+                className="w-full text-left px-3 py-2 text-[12px] text-zinc-300 transition-all duration-200"
+                highlightClassName="bg-[var(--row-hover)] !text-[var(--panel-fg)]"
+              >
+                {t("Window Monitor Template")}
+              </MenuEntry>
 
-                  <button
-                    onClick={() => {
-                      setNewMenuOpen(false);
-                      void handleCreate("monitor");
-                    }}
-                    className="w-full text-left px-3 py-2 text-[12px] text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800/70 transition-all duration-200"
-                  >
-                    {t("Window Monitor Template")}
-                  </button>
+              <MenuEntry
+                onSelect={() => void handleCreate("discord")}
+                className="w-full text-left px-3 py-2 text-[12px] text-zinc-300 transition-all duration-200"
+                highlightClassName="bg-[var(--row-hover)] !text-[var(--panel-fg)]"
+              >
+                {t("Discord Bridge Template")}
+              </MenuEntry>
 
-                  <button
-                    onClick={() => {
-                      setNewMenuOpen(false);
-                      void handleCreate("discord");
-                    }}
-                    className="w-full text-left px-3 py-2 text-[12px] text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800/70 transition-all duration-200"
-                  >
-                    {t("Discord Bridge Template")}
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      setNewMenuOpen(false);
-                      void handleCreate("hub");
-                    }}
-                    className="w-full text-left px-3 py-2 text-[12px] text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800/70 transition-all duration-200"
-                  >
-                    {t("Hub Link Template")}
-                  </button>
-                </div>
-              )}
-            </div>
+              <MenuEntry
+                onSelect={() => void handleCreate("hub")}
+                className="w-full text-left px-3 py-2 text-[12px] text-zinc-300 transition-all duration-200"
+                highlightClassName="bg-[var(--row-hover)] !text-[var(--panel-fg)]"
+              >
+                {t("Hub Link Template")}
+              </MenuEntry>
+            </DropdownMenu>
 
             <button
               onClick={() => importRef.current?.click()}
