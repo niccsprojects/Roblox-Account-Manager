@@ -1,11 +1,11 @@
 import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import { useSettings } from "../../hooks/useSettings";
-import { TabBar } from "./TabBar";
 import { TabContent } from "./TabContent";
 import { useTr } from "../../i18n/text";
 import { ENABLE_WEBSERVER } from "../../featureFlags";
 import { Settings as SettingsIcon, Code, Gauge, Server, Eye, Sparkles, ShieldCheck, Package, MoreHorizontal, Keyboard, X } from "lucide-react";
 import { Modal, ModalTitle } from "../ui/Modal";
+import { TabsRoot, TabStrip } from "../ui/SlidingTabBar";
 
 interface SettingsDialogProps {
   open: boolean;
@@ -152,18 +152,19 @@ export function SettingsDialog({
         </div>
       </div>
 
-      <TabBar tabs={visibleTabs} activeTab={activeTab} onTabChange={setActiveTab} />
+      <TabsRoot value={activeTab} onValueChange={setActiveTab}>
+        <TabStrip tabs={visibleTabs} className="flex-wrap" />
 
-      <div className="h-px bg-zinc-800/60 mx-5 mt-2.5" />
+        <div className="h-px bg-zinc-800/60 mx-5 mt-2.5" />
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 py-3 min-h-0">
-        <TabContent
-          activeTab={activeTab}
-          s={s}
-          loaded={s.loaded}
-          onRequestEncryptionSetup={onRequestEncryptionSetup}
-        />
-      </div>
+        <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 py-3 min-h-0">
+          <TabContent
+            s={s}
+            loaded={s.loaded}
+            onRequestEncryptionSetup={onRequestEncryptionSetup}
+          />
+        </div>
+      </TabsRoot>
 
       <div className="h-px bg-zinc-800/60 mx-5" />
       <div className="flex items-center justify-between px-5 py-3 shrink-0">
