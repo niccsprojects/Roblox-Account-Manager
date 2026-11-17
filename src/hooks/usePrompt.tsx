@@ -1,26 +1,36 @@
-import { useState, useCallback, useRef, useEffect, createContext, useContext } from "react";
+import { useState, useCallback, createContext, useContext, useMemo } from "react";
 import type { ReactNode } from "react";
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogTitle,
+  createConfirm,
+} from "@ui-sdk/react/alert-dialog";
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+  createDialogController,
+} from "@ui-sdk/react/dialog";
 import { useTr } from "../i18n/text";
 
-interface PromptState {
-  message: string;
-  defaultValue: string;
-  resolve: (value: string | null) => void;
-}
-
-interface ConfirmState {
+interface ConfirmPayload {
+  id: number;
   message: string;
   destructive: boolean;
-  resolve: (value: boolean) => void;
-}
-
-interface ConfirmWithOptOutState {
-  message: string;
-  destructive: boolean;
-  optOutLabel: string;
   confirmLabel: string;
   cancelLabel: string;
-  resolve: (value: { confirmed: boolean; dontShowAgain: boolean }) => void;
+  optOut?: { label: string; checked: boolean };
+}
+
+interface PromptPayload {
+  id: number;
+  message: string;
+  defaultValue: string;
 }
 
 interface ConfirmWithOptOutOptions {
@@ -38,6 +48,10 @@ interface DialogContext {
     options?: ConfirmWithOptOutOptions
   ) => Promise<{ confirmed: boolean; dontShowAgain: boolean }>;
 }
+
+let seq = 0;
+const ask = createConfirm<ConfirmPayload>();
+const promptController = createDialogController<PromptPayload, string>();
 
 const Ctx = createContext<DialogContext>({
   prompt: () => Promise.resolve(null),
@@ -58,223 +72,134 @@ export function useConfirmWithOptOut() {
   return useContext(Ctx).confirmWithOptOut;
 }
 
+const panelClass =
+  "theme-modal-scope theme-panel theme-border fixed inset-0 m-auto h-fit bg-zinc-900 border border-zinc-800/80 rounded-xl shadow-2xl w-80 overflow-hidden";
+const backdropClass = "fixed inset-0 bg-black/50 backdrop-blur-sm";
+const messageClass = "text-[13px] font-normal text-zinc-300";
+const cancelClass =
+  "px-3.5 py-[5px] rounded-lg text-[12px] text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 transition-colors";
+
+function primaryClass(destructive: boolean) {
+  return destructive
+    ? "px-3.5 py-[5px] rounded-lg text-[12px] text-zinc-100 bg-red-600 hover:bg-red-500 transition-colors"
+    : "px-3.5 py-[5px] text-[12px] theme-btn !text-[var(--panel-fg)]";
+}
+
+function OptOut({ box }: { box: { label: string; checked: boolean } }) {
+  const t = useTr();
+  const [checked, setChecked] = useState(box.checked);
+  return (
+    <label className="mt-3 inline-flex items-center gap-2 text-[12px] text-zinc-400 cursor-pointer select-none">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => {
+          box.checked = e.target.checked;
+          setChecked(e.target.checked);
+        }}
+        className="h-3.5 w-3.5 rounded border-zinc-600 bg-zinc-800 text-sky-500"
+      />
+      <span>{t(box.label)}</span>
+    </label>
+  );
+}
+
+function PromptForm({ payload }: { payload: PromptPayload }) {
+  const t = useTr();
+  const [value, setValue] = useState(payload.defaultValue);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        promptController.close({ returnValue: value });
+      }}
+    >
+      <div className="px-4 pt-4 pb-3">
+        <DialogTitle className={`${messageClass} mb-3`}>{t(payload.message)}</DialogTitle>
+        <input
+          autoFocus
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onFocus={(e) => e.currentTarget.select()}
+          className="w-full px-3 py-[7px] bg-zinc-800/60 border border-zinc-700/50 rounded-lg text-[13px] text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-zinc-600 transition-colors"
+        />
+      </div>
+      <div className="flex items-center justify-end gap-2 px-4 pb-3.5 pt-1">
+        <DialogClose type="button" className={cancelClass}>
+          {t("Cancel")}
+        </DialogClose>
+        <button type="submit" className={primaryClass(false)}>
+          {t("OK")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function PromptProvider({ children }: { children: ReactNode }) {
   const t = useTr();
-  const [promptState, setPromptState] = useState<PromptState | null>(null);
-  const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
-  const [confirmWithOptOutState, setConfirmWithOptOutState] =
-    useState<ConfirmWithOptOutState | null>(null);
-  const [value, setValue] = useState("");
-  const [dontShowAgain, setDontShowAgain] = useState(false);
-  const [closing, setClosing] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const confirmRef = useRef<HTMLButtonElement>(null);
 
-  const prompt = useCallback((message: string, defaultValue = "") => {
-    return new Promise<string | null>((resolve) => {
-      setPromptState({ message, defaultValue, resolve });
-      setValue(defaultValue);
-    });
+  const prompt = useCallback(async (message: string, defaultValue = "") => {
+    const result = await promptController.open({ payload: { id: ++seq, message, defaultValue } });
+    return typeof result.returnValue === "string" ? result.returnValue : null;
   }, []);
 
-  const confirm = useCallback((message: string, destructive = false) => {
-    return new Promise<boolean>((resolve) => {
-      setConfirmState({ message, destructive, resolve });
-    });
-  }, []);
+  const confirm = useCallback(
+    (message: string, destructive = false) =>
+      ask({ id: ++seq, message, destructive, confirmLabel: "Confirm", cancelLabel: "Cancel" }),
+    []
+  );
 
   const confirmWithOptOut = useCallback(
-    (message: string, options: ConfirmWithOptOutOptions = {}) => {
-      return new Promise<{ confirmed: boolean; dontShowAgain: boolean }>((resolve) => {
-        setDontShowAgain(false);
-        setConfirmWithOptOutState({
-          message,
-          destructive: !!options.destructive,
-          optOutLabel: options.optOutLabel || "Don't show this again",
-          confirmLabel: options.confirmLabel || "Confirm",
-          cancelLabel: options.cancelLabel || "Cancel",
-          resolve,
-        });
+    async (message: string, options: ConfirmWithOptOutOptions = {}) => {
+      const optOut = { label: options.optOutLabel || "Don't show this again", checked: false };
+      const confirmed = await ask({
+        id: ++seq,
+        message,
+        destructive: !!options.destructive,
+        confirmLabel: options.confirmLabel || "Confirm",
+        cancelLabel: options.cancelLabel || "Cancel",
+        optOut,
       });
+      return { confirmed, dontShowAgain: confirmed && optOut.checked };
     },
     []
   );
 
-  useEffect(() => {
-    if (promptState && inputRef.current) {
-      inputRef.current.focus();
-      inputRef.current.select();
-    }
-  }, [promptState]);
-
-  useEffect(() => {
-    if ((confirmState || confirmWithOptOutState) && confirmRef.current) {
-      confirmRef.current.focus();
-    }
-  }, [confirmState, confirmWithOptOutState]);
-
-  function finishPrompt(result: string | null) {
-    setClosing(true);
-    setTimeout(() => {
-      promptState?.resolve(result);
-      setPromptState(null);
-      setClosing(false);
-      setValue("");
-    }, 100);
-  }
-
-  function finishConfirm(result: boolean) {
-    setClosing(true);
-    setTimeout(() => {
-      confirmState?.resolve(result);
-      setConfirmState(null);
-      setClosing(false);
-    }, 100);
-  }
-
-  function finishConfirmWithOptOut(confirmed: boolean) {
-    setClosing(true);
-    setTimeout(() => {
-      confirmWithOptOutState?.resolve({
-        confirmed,
-        dontShowAgain: confirmed ? dontShowAgain : false,
-      });
-      setConfirmWithOptOutState(null);
-      setDontShowAgain(false);
-      setClosing(false);
-    }, 100);
-  }
-
-  function handlePromptKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "Enter") { e.preventDefault(); finishPrompt(value); }
-    else if (e.key === "Escape") { e.preventDefault(); finishPrompt(null); }
-  }
-
-  function handleConfirmKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "Enter") { e.preventDefault(); finishConfirm(true); }
-    else if (e.key === "Escape") { e.preventDefault(); finishConfirm(false); }
-  }
-
-  function handleConfirmWithOptOutKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "Enter") { e.preventDefault(); finishConfirmWithOptOut(true); }
-    else if (e.key === "Escape") { e.preventDefault(); finishConfirmWithOptOut(false); }
-  }
-
-  const active = promptState || confirmState || confirmWithOptOutState;
+  const value = useMemo(() => ({ prompt, confirm, confirmWithOptOut }), [prompt, confirm, confirmWithOptOut]);
 
   return (
-    <Ctx.Provider value={{ prompt, confirm, confirmWithOptOut }}>
+    <Ctx.Provider value={value}>
       {children}
 
-      {active && (
-        <div
-          className={`fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm ${closing ? "animate-fade-out" : "animate-fade-in"}`}
-          onClick={() => {
-            if (promptState) finishPrompt(null);
-            else if (confirmState) finishConfirm(false);
-            else finishConfirmWithOptOut(false);
-          }}
-        >
-          <div
-            className={`theme-modal-scope theme-panel theme-border bg-zinc-900 border border-zinc-800/80 rounded-xl shadow-2xl w-80 overflow-hidden ${closing ? "animate-scale-out" : "animate-scale-in"}`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {promptState && (
+      <AlertDialog controller={ask.controller}>
+        <AlertDialogBackdrop className={backdropClass} />
+        <AlertDialogContent<ConfirmPayload> className={panelClass}>
+          {({ payload }) =>
+            payload && (
               <>
-                <div className="px-4 pt-4 pb-3">
-                  <p className="text-[13px] text-zinc-300 mb-3">{t(promptState.message)}</p>
-                  <input
-                    ref={inputRef}
-                    value={value}
-                    onChange={(e) => setValue(e.target.value)}
-                    onKeyDown={handlePromptKeyDown}
-                    className="w-full px-3 py-[7px] bg-zinc-800/60 border border-zinc-700/50 rounded-lg text-[13px] text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-zinc-600 transition-colors"
-                  />
+                <div className={`px-4 pt-4 ${payload.optOut ? "pb-2.5" : "pb-3"}`}>
+                  <AlertDialogTitle className={messageClass}>{t(payload.message)}</AlertDialogTitle>
+                  {payload.optOut && <OptOut key={payload.id} box={payload.optOut} />}
                 </div>
                 <div className="flex items-center justify-end gap-2 px-4 pb-3.5 pt-1">
-                  <button
-                    onClick={() => finishPrompt(null)}
-                    className="px-3.5 py-[5px] rounded-lg text-[12px] text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 transition-colors"
-                  >
-                    {t("Cancel")}
-                  </button>
-                  <button
-                    onClick={() => finishPrompt(value)}
-                    className="px-3.5 py-[5px] rounded-lg text-[12px] text-zinc-100 bg-sky-600 hover:bg-sky-500 transition-colors"
-                  >
-                    {t("OK")}
-                  </button>
+                  <AlertDialogClose className={cancelClass}>{t(payload.cancelLabel)}</AlertDialogClose>
+                  <AlertDialogClose value="confirm" className={primaryClass(payload.destructive)}>
+                    {t(payload.confirmLabel)}
+                  </AlertDialogClose>
                 </div>
               </>
-            )}
+            )
+          }
+        </AlertDialogContent>
+      </AlertDialog>
 
-            {confirmState && (
-              <>
-                <div className="px-4 pt-4 pb-3">
-                  <p className="text-[13px] text-zinc-300">{t(confirmState.message)}</p>
-                </div>
-                <div className="flex items-center justify-end gap-2 px-4 pb-3.5 pt-1">
-                  <button
-                    onClick={() => finishConfirm(false)}
-                    className="px-3.5 py-[5px] rounded-lg text-[12px] text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 transition-colors"
-                  >
-                    {t("Cancel")}
-                  </button>
-                  <button
-                    ref={confirmRef}
-                    onClick={() => finishConfirm(true)}
-                    onKeyDown={handleConfirmKeyDown}
-                    className={`px-3.5 py-[5px] rounded-lg text-[12px] text-zinc-100 transition-colors ${
-                      confirmState.destructive
-                        ? "bg-red-600 hover:bg-red-500"
-                        : "bg-sky-600 hover:bg-sky-500"
-                    }`}
-                  >
-                    {t("Confirm")}
-                  </button>
-                </div>
-              </>
-            )}
-
-            {confirmWithOptOutState && (
-              <>
-                <div className="px-4 pt-4 pb-2.5">
-                  <p className="text-[13px] text-zinc-300">{t(confirmWithOptOutState.message)}</p>
-                  <label className="mt-3 inline-flex items-center gap-2 text-[12px] text-zinc-400 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={dontShowAgain}
-                      onChange={(e) => setDontShowAgain(e.target.checked)}
-                      className="h-3.5 w-3.5 rounded border-zinc-600 bg-zinc-800 text-sky-500"
-                    />
-                    <span>{t(confirmWithOptOutState.optOutLabel)}</span>
-                  </label>
-                </div>
-                <div className="flex items-center justify-end gap-2 px-4 pb-3.5 pt-1">
-                  <button
-                    onClick={() => finishConfirmWithOptOut(false)}
-                    className="px-3.5 py-[5px] rounded-lg text-[12px] text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 transition-colors"
-                  >
-                    {t(confirmWithOptOutState.cancelLabel)}
-                  </button>
-                  <button
-                    ref={confirmRef}
-                    onClick={() => finishConfirmWithOptOut(true)}
-                    onKeyDown={handleConfirmWithOptOutKeyDown}
-                    className={`px-3.5 py-[5px] rounded-lg text-[12px] text-zinc-100 transition-colors ${
-                      confirmWithOptOutState.destructive
-                        ? "bg-red-600 hover:bg-red-500"
-                        : "bg-sky-600 hover:bg-sky-500"
-                    }`}
-                  >
-                    {t(confirmWithOptOutState.confirmLabel)}
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      <Dialog controller={promptController}>
+        <DialogBackdrop className={backdropClass} />
+        <DialogContent<PromptPayload> className={panelClass}>
+          {({ payload }) => payload && <PromptForm key={payload.id} payload={payload} />}
+        </DialogContent>
+      </Dialog>
     </Ctx.Provider>
   );
 }

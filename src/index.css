@@ -765,6 +765,14 @@ body {
   transition: none;
 }
 
+@layer base {
+  button:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 1px solid var(--accent-color);
+    outline-offset: 2px;
+  }
+}
+
 [data-modality="keyboard"] [data-slot="select-item"][data-highlighted] {
   outline: 1px solid var(--accent-color);
   outline-offset: -1px;
