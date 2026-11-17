@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   AlertCircle,
@@ -33,8 +33,7 @@ import {
 } from "../../scripting/security";
 import { createScriptWorker } from "../../scripting/workerSource";
 import { Select } from "../ui/Select";
-import { MenuItemView, MenuLevel } from "../menus/MenuItemView";
-import type { MenuItem } from "../menus/MenuItemView";
+import { ContextMenuPopup, MenuItems, type MenuItem } from "../ui/Menu";
 import type {
   ManagedScript,
   ScriptLogEntry,
@@ -1240,7 +1239,6 @@ export function ScriptsDialog({ open, onClose }: ScriptsDialogProps) {
   const [showUnsafe, setShowUnsafe] = useState(false);
   const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [scriptContextMenu, setScriptContextMenu] = useState<ScriptContextMenuState | null>(null);
-  const [scriptContextPos, setScriptContextPos] = useState<{ left: number; top: number } | null>(null);
 
   const scriptsRef = useRef<ManagedScript[]>([]);
   const workersRef = useRef<Map<string, WorkerRuntime>>(new Map());
@@ -1249,7 +1247,6 @@ export function ScriptsDialog({ open, onClose }: ScriptsDialogProps) {
   const scriptSecurityRef = useRef<Record<string, string>>({});
   const importRef = useRef<HTMLInputElement>(null);
   const newMenuRef = useRef<HTMLDivElement>(null);
-  const scriptContextRef = useRef<HTMLDivElement>(null);
   const logsContainerRef = useRef<HTMLDivElement>(null);
   const latestLogIdRef = useRef<string | null>(null);
   const snapshotRef = useRef<ScriptWindowSnapshot>({
@@ -1287,7 +1284,6 @@ export function ScriptsDialog({ open, onClose }: ScriptsDialogProps) {
 
   function closeScriptContextMenu() {
     setScriptContextMenu(null);
-    setScriptContextPos(null);
   }
 
   const scriptWindowSnapshot = useMemo<ScriptWindowSnapshot>(() => {
@@ -2480,43 +2476,6 @@ export function ScriptsDialog({ open, onClose }: ScriptsDialogProps) {
     };
   }, [newMenuOpen]);
 
-  useEffect(() => {
-    if (!scriptContextMenu) return;
-
-    function handleMouseDown(event: MouseEvent) {
-      if (scriptContextRef.current && !scriptContextRef.current.contains(event.target as Node)) {
-        closeScriptContextMenu();
-      }
-    }
-
-    function handleEsc(event: KeyboardEvent) {
-      if (event.key === "Escape" && !event.defaultPrevented) {
-        event.preventDefault();
-        closeScriptContextMenu();
-      }
-    }
-
-    document.addEventListener("mousedown", handleMouseDown);
-    document.addEventListener("keydown", handleEsc, true);
-    return () => {
-      document.removeEventListener("mousedown", handleMouseDown);
-      document.removeEventListener("keydown", handleEsc, true);
-    };
-  }, [scriptContextMenu]);
-
-  useLayoutEffect(() => {
-    if (!scriptContextMenu) return;
-    const el = scriptContextRef.current;
-    if (!el) return;
-
-    const pad = 8;
-    const width = el.offsetWidth || 220;
-    const height = el.offsetHeight || 260;
-    const left = Math.max(pad, Math.min(scriptContextMenu.x, window.innerWidth - width - pad));
-    const top = Math.max(pad, Math.min(scriptContextMenu.y, window.innerHeight - height - pad));
-    setScriptContextPos({ left, top });
-  }, [scriptContextMenu, contextScriptRuntime.status]);
-
   const filteredScripts = useMemo(() => {
     const lower = query.trim().toLowerCase();
     const all = scripts.filter((script) => {
@@ -3070,7 +3029,6 @@ await ram.settings.set("endpoint", "http://127.0.0.1:3847/ram/bridge");
                   onContextMenu={(event) => {
                     event.preventDefault();
                     setSelectedId(script.id);
-                    setScriptContextPos(null);
                     setScriptContextMenu({
                       scriptId: script.id,
                       x: event.clientX,
@@ -3653,27 +3611,9 @@ await ram.settings.set("endpoint", "http://127.0.0.1:3847/ram/bridge");
           )}
         </section>
 
-        {scriptContextMenu && contextScript && (
-          <div
-            ref={scriptContextRef}
-            className="theme-modal-scope theme-panel theme-border fixed z-[120] min-w-[220px] bg-zinc-900/95 backdrop-blur-xl border border-zinc-700/50 rounded-xl shadow-2xl py-1.5 animate-scale-in"
-            style={{
-              left: scriptContextPos?.left ?? scriptContextMenu.x,
-              top: scriptContextPos?.top ?? scriptContextMenu.y,
-            }}
-          >
-            <MenuLevel>
-              {scriptContextItems.map((item, index) => (
-                <MenuItemView
-                  key={`${contextScript.id}-${index}`}
-                  item={item}
-                  close={closeScriptContextMenu}
-                  itemKey={String(index)}
-                />
-              ))}
-            </MenuLevel>
-          </div>
-        )}
+        <ContextMenuPopup position={scriptContextMenu} onClose={closeScriptContextMenu} className="min-w-[220px] py-1.5">
+          <MenuItems items={scriptContextItems} />
+        </ContextMenuPopup>
       </div>
     </Modal>
   );

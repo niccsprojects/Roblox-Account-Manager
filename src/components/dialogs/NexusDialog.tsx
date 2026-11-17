@@ -8,6 +8,7 @@ import { NumericInput } from "../ui/NumericInput";
 import { tr, useTr } from "../../i18n/text";
 import { X, ChevronRight } from "lucide-react";
 import { Modal, ModalTitle } from "../ui/Modal";
+import { ContextMenuPopup, MenuEntry } from "../ui/Menu";
 
 interface NexusAccount {
   username: string;
@@ -298,137 +299,135 @@ export function NexusDialog({ open, onClose }: { open: boolean; onClose: () => v
       onClose={onClose}
       className="theme-modal-scope theme-panel theme-border bg-zinc-900 border border-zinc-800/80 rounded-2xl shadow-2xl w-[780px] h-[580px] flex flex-col overflow-hidden"
     >
-      <div className="contents" onClick={() => setContextMenu(null)}>
-        <div className="flex items-center justify-between px-5 pt-4 pb-2 shrink-0">
-          <div className="flex items-center gap-3">
-            <ModalTitle className="text-[15px] font-semibold text-zinc-100 tracking-tight">{tr("Account Control")}</ModalTitle>
-            <div className="flex items-center gap-1.5">
-              <div className={`w-1.5 h-1.5 rounded-full ${status.running ? "bg-emerald-400" : "bg-zinc-600"}`} />
-              <span className="text-[10px] text-zinc-500 font-mono">
-                {status.running
-                  ? tr("Port {{port}} - {{count}} connected", { port: status.port, count: status.connected_count })
-                  : tr("Offline")}
-              </span>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleStartStop}
-              className={`px-3 py-1 rounded-lg text-[11px] font-medium transition-all ${
-                status.running
-                  ? "bg-red-500/10 text-red-400 hover:bg-red-500/20 border border-red-500/20"
-                  : "bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20"
-              }`}
-            >
-              {status.running ? tr("Stop") : tr("Start")}
-            </button>
-            <button onClick={onClose} className="p-1 rounded-md text-zinc-600 hover:text-zinc-400 hover:bg-zinc-800 transition-colors">
-              <X size={16} strokeWidth={2} />
-            </button>
+      <div className="flex items-center justify-between px-5 pt-4 pb-2 shrink-0">
+        <div className="flex items-center gap-3">
+          <ModalTitle className="text-[15px] font-semibold text-zinc-100 tracking-tight">{tr("Account Control")}</ModalTitle>
+          <div className="flex items-center gap-1.5">
+            <div className={`w-1.5 h-1.5 rounded-full ${status.running ? "bg-emerald-400" : "bg-zinc-600"}`} />
+            <span className="text-[10px] text-zinc-500 font-mono">
+              {status.running
+                ? tr("Port {{port}} - {{count}} connected", { port: status.port, count: status.connected_count })
+                : tr("Offline")}
+            </span>
           </div>
         </div>
-
-        <SlidingTabBar tabs={tabs} activeTab={tab} onTabChange={setTab} />
-
-        <div className="h-px bg-zinc-800/60 mx-5 mt-2" />
-
-        <div className="flex-1 min-h-0 overflow-hidden">
-          {tab === "control" && (
-            <ControlPanel
-              accounts={accounts}
-              selectedUsername={selectedUsername}
-              selectedAcc={selectedAcc}
-              allChecked={allChecked}
-              addInput={addInput}
-              commandInput={commandInput}
-              scriptText={scriptText}
-              autoExecText={autoExecText}
-              placeInput={placeInput}
-              jobInput={jobInput}
-              scriptOpen={scriptOpen}
-              autoExecOpen={autoExecOpen}
-              outputOpen={outputOpen}
-              log={log}
-              elements={elements}
-              contextMenu={contextMenu}
-              logRef={logRef}
-              setSelectedUsername={setSelectedUsername}
-              setAddInput={setAddInput}
-              setCommandInput={setCommandInput}
-              setScriptText={setScriptText}
-              setAutoExecText={setAutoExecText}
-              setPlaceInput={setPlaceInput}
-              setJobInput={setJobInput}
-              setScriptOpen={setScriptOpen}
-              setAutoExecOpen={setAutoExecOpen}
-              setOutputOpen={setOutputOpen}
-              setContextMenu={setContextMenu}
-              onAdd={handleAdd}
-              onRemove={handleRemove}
-              onCheckToggle={handleCheckToggle}
-              onCheckAll={handleCheckAll}
-              onSendCommand={handleSendCommand}
-              onExecuteScript={handleExecuteScript}
-              onAutoExecBlur={handleAutoExecBlur}
-              onFieldBlur={handleFieldBlur}
-              onAutoRelaunchToggle={handleAutoRelaunchToggle}
-              onElementClick={handleElementClick}
-              onElementChange={handleElementChange}
-              onClearLog={async () => {
-                await invoke("clear_nexus_log").catch(() => {});
-                setLog([]);
-              }}
-            />
-          )}
-
-          {tab === "settings" && (
-            <SettingsPanel
-              startOnLaunch={sStartOnLaunch}
-              allowExternal={sAllowExternal}
-              internetCheck={sInternetCheck}
-              usePresence={sUsePresence}
-              relaunchDelay={sRelaunchDelay}
-              launcherDelay={sLauncherDelay}
-              port={sPort}
-              autoMinimize={sAutoMinimize}
-              autoMinInterval={sAutoMinInterval}
-              autoClose={sAutoClose}
-              autoCloseInterval={sAutoCloseInterval}
-              autoCloseType={sAutoCloseType}
-              maxInstances={sMaxInstances}
-              onToggle={(key, val) => {
-                const setters: Record<string, (v: boolean) => void> = {
-                  StartOnLaunch: setSStartOnLaunch,
-                  AllowExternalConnections: setSAllowExternal,
-                  InternetCheck: setSInternetCheck,
-                  UsePresence: setSUsePresence,
-                  AutoMinimizeEnabled: setSAutoMinimize,
-                  AutoCloseEnabled: setSAutoClose,
-                };
-                setters[key]?.(val);
-                saveSetting(key, val ? "true" : "false");
-              }}
-              onNumber={(key, val) => {
-                const setters: Record<string, (v: number) => void> = {
-                  RelaunchDelay: setSRelaunchDelay,
-                  LauncherDelay: setSLauncherDelay,
-                  NexusPort: setSPort,
-                  AutoMinimizeInterval: setSAutoMinInterval,
-                  AutoCloseInterval: setSAutoCloseInterval,
-                  MaxInstances: setSMaxInstances,
-                };
-                setters[key]?.(val);
-                saveSetting(key, String(val));
-              }}
-              onCloseType={(val) => {
-                setSAutoCloseType(val);
-                saveSetting("AutoCloseType", String(val));
-              }}
-            />
-          )}
-
-          {tab === "help" && <HelpPanel />}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleStartStop}
+            className={`px-3 py-1 rounded-lg text-[11px] font-medium transition-all ${
+              status.running
+                ? "bg-red-500/10 text-red-400 hover:bg-red-500/20 border border-red-500/20"
+                : "bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20"
+            }`}
+          >
+            {status.running ? tr("Stop") : tr("Start")}
+          </button>
+          <button onClick={onClose} className="p-1 rounded-md text-zinc-600 hover:text-zinc-400 hover:bg-zinc-800 transition-colors">
+            <X size={16} strokeWidth={2} />
+          </button>
         </div>
+      </div>
+
+      <SlidingTabBar tabs={tabs} activeTab={tab} onTabChange={setTab} />
+
+      <div className="h-px bg-zinc-800/60 mx-5 mt-2" />
+
+      <div className="flex-1 min-h-0 overflow-hidden">
+        {tab === "control" && (
+          <ControlPanel
+            accounts={accounts}
+            selectedUsername={selectedUsername}
+            selectedAcc={selectedAcc}
+            allChecked={allChecked}
+            addInput={addInput}
+            commandInput={commandInput}
+            scriptText={scriptText}
+            autoExecText={autoExecText}
+            placeInput={placeInput}
+            jobInput={jobInput}
+            scriptOpen={scriptOpen}
+            autoExecOpen={autoExecOpen}
+            outputOpen={outputOpen}
+            log={log}
+            elements={elements}
+            contextMenu={contextMenu}
+            logRef={logRef}
+            setSelectedUsername={setSelectedUsername}
+            setAddInput={setAddInput}
+            setCommandInput={setCommandInput}
+            setScriptText={setScriptText}
+            setAutoExecText={setAutoExecText}
+            setPlaceInput={setPlaceInput}
+            setJobInput={setJobInput}
+            setScriptOpen={setScriptOpen}
+            setAutoExecOpen={setAutoExecOpen}
+            setOutputOpen={setOutputOpen}
+            setContextMenu={setContextMenu}
+            onAdd={handleAdd}
+            onRemove={handleRemove}
+            onCheckToggle={handleCheckToggle}
+            onCheckAll={handleCheckAll}
+            onSendCommand={handleSendCommand}
+            onExecuteScript={handleExecuteScript}
+            onAutoExecBlur={handleAutoExecBlur}
+            onFieldBlur={handleFieldBlur}
+            onAutoRelaunchToggle={handleAutoRelaunchToggle}
+            onElementClick={handleElementClick}
+            onElementChange={handleElementChange}
+            onClearLog={async () => {
+              await invoke("clear_nexus_log").catch(() => {});
+              setLog([]);
+            }}
+          />
+        )}
+
+        {tab === "settings" && (
+          <SettingsPanel
+            startOnLaunch={sStartOnLaunch}
+            allowExternal={sAllowExternal}
+            internetCheck={sInternetCheck}
+            usePresence={sUsePresence}
+            relaunchDelay={sRelaunchDelay}
+            launcherDelay={sLauncherDelay}
+            port={sPort}
+            autoMinimize={sAutoMinimize}
+            autoMinInterval={sAutoMinInterval}
+            autoClose={sAutoClose}
+            autoCloseInterval={sAutoCloseInterval}
+            autoCloseType={sAutoCloseType}
+            maxInstances={sMaxInstances}
+            onToggle={(key, val) => {
+              const setters: Record<string, (v: boolean) => void> = {
+                StartOnLaunch: setSStartOnLaunch,
+                AllowExternalConnections: setSAllowExternal,
+                InternetCheck: setSInternetCheck,
+                UsePresence: setSUsePresence,
+                AutoMinimizeEnabled: setSAutoMinimize,
+                AutoCloseEnabled: setSAutoClose,
+              };
+              setters[key]?.(val);
+              saveSetting(key, val ? "true" : "false");
+            }}
+            onNumber={(key, val) => {
+              const setters: Record<string, (v: number) => void> = {
+                RelaunchDelay: setSRelaunchDelay,
+                LauncherDelay: setSLauncherDelay,
+                NexusPort: setSPort,
+                AutoMinimizeInterval: setSAutoMinInterval,
+                AutoCloseInterval: setSAutoCloseInterval,
+                MaxInstances: setSMaxInstances,
+              };
+              setters[key]?.(val);
+              saveSetting(key, String(val));
+            }}
+            onCloseType={(val) => {
+              setSAutoCloseType(val);
+              saveSetting("AutoCloseType", String(val));
+            }}
+          />
+        )}
+
+        {tab === "help" && <HelpPanel />}
       </div>
     </Modal>
   );
@@ -758,37 +757,31 @@ function ControlPanel({
         )}
       </div>
 
-      {contextMenu && (
-          <div
-            className="theme-modal-scope theme-panel theme-border fixed z-100 bg-zinc-900 border border-zinc-700/60 rounded-lg shadow-xl py-1 min-w-[140px] animate-scale-in"
-            style={{
-              left: Math.max(8, Math.min(contextMenu.x, window.innerWidth - 148)),
-              top: Math.max(8, Math.min(contextMenu.y, window.innerHeight - 96)),
-            }}
-          >
-            <button
-              onClick={() => {
-                const acc = accounts.find((a) => a.username === contextMenu.username);
-                if (acc?.in_game_job_id) {
-                  navigator.clipboard.writeText(acc.in_game_job_id);
-                }
-                setContextMenu(null);
-              }}
-              className="w-full px-3 py-1.5 text-left text-[11px] text-zinc-300 hover:bg-zinc-800 transition-colors"
-            >
-              {t("Copy Job ID")}
-            </button>
-            <button
-              onClick={() => {
-                onRemove([contextMenu.username]);
-                setContextMenu(null);
-              }}
-              className="w-full px-3 py-1.5 text-left text-[11px] text-red-400 hover:bg-zinc-800 transition-colors"
-            >
-              {t("Remove")}
-            </button>
-          </div>
-        )}
+      <ContextMenuPopup
+        position={contextMenu}
+        onClose={() => setContextMenu(null)}
+        className="min-w-[140px] py-1 !rounded-lg !shadow-xl"
+      >
+        <MenuEntry
+          onSelect={() => {
+            const acc = accounts.find((a) => a.username === contextMenu?.username);
+            if (acc?.in_game_job_id) {
+              navigator.clipboard.writeText(acc.in_game_job_id);
+            }
+          }}
+          className="w-full px-3 py-1.5 text-left text-[11px] text-zinc-300 transition-colors"
+        >
+          {t("Copy Job ID")}
+        </MenuEntry>
+        <MenuEntry
+          onSelect={() => {
+            if (contextMenu) onRemove([contextMenu.username]);
+          }}
+          className="w-full px-3 py-1.5 text-left text-[11px] text-red-400 transition-colors"
+        >
+          {t("Remove")}
+        </MenuEntry>
+      </ContextMenuPopup>
     </div>
   );
 }
