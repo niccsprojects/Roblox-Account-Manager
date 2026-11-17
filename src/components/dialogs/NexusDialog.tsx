@@ -9,6 +9,7 @@ import { tr, useTr } from "../../i18n/text";
 import { X, ChevronRight } from "lucide-react";
 import { Modal, ModalTitle } from "../ui/Modal";
 import { ContextMenuPopup, MenuEntry } from "../ui/Menu";
+import { Checkbox } from "../ui/Checkbox";
 
 interface NexusAccount {
   username: string;
@@ -521,12 +522,7 @@ function ControlPanel({
     <div className="flex h-full">
       <div className="w-[240px] border-r border-zinc-800/60 flex flex-col shrink-0">
         <div className="flex items-center gap-2 px-3 py-2 border-b border-zinc-800/40">
-          <input
-            type="checkbox"
-            checked={allChecked}
-            onChange={() => onCheckAll(!allChecked)}
-            className="accent-sky-500 w-3.5 h-3.5 cursor-pointer"
-          />
+          <Checkbox checked={allChecked} onChange={onCheckAll} ariaLabel={t("Accounts")} />
           <span className="text-[11px] text-zinc-400 font-medium flex-1">{t("Accounts")}</span>
           <span className="text-[10px] text-zinc-600 font-mono">{accounts.length}</span>
         </div>
@@ -547,16 +543,9 @@ function ControlPanel({
                   : "hover:bg-zinc-800/40"
               }`}
             >
-              <input
-                type="checkbox"
-                checked={acc.is_checked}
-                onChange={(e) => {
-                  e.stopPropagation();
-                  onCheckToggle(acc.username);
-                }}
-                onClick={(e) => e.stopPropagation()}
-                className="accent-sky-500 w-3 h-3 cursor-pointer shrink-0"
-              />
+              <span className="inline-flex shrink-0" onClick={(e) => e.stopPropagation()}>
+                <Checkbox checked={acc.is_checked} onChange={() => onCheckToggle(acc.username)} ariaLabel={acc.username} />
+              </span>
               <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                 acc.status === "Online" ? "bg-emerald-400" : "bg-zinc-600"
               }`} />
@@ -596,12 +585,7 @@ function ControlPanel({
         {selectedAcc && (
           <div className="flex items-center gap-3">
             <label className="flex items-center gap-2 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={selectedAcc.auto_relaunch}
-                onChange={onAutoRelaunchToggle}
-                className="accent-sky-500 w-3.5 h-3.5"
-              />
+              <Checkbox checked={selectedAcc.auto_relaunch} onChange={() => onAutoRelaunchToggle()} />
               <span className="text-[12px] text-zinc-300">{t("Auto Relaunch")}</span>
             </label>
           </div>

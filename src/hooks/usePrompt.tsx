@@ -17,6 +17,7 @@ import {
   createDialogController,
 } from "@ui-sdk/react/dialog";
 import { useTr } from "../i18n/text";
+import { Checkbox } from "../components/ui/Checkbox";
 
 interface ConfirmPayload {
   id: number;
@@ -90,14 +91,12 @@ function OptOut({ box }: { box: { label: string; checked: boolean } }) {
   const [checked, setChecked] = useState(box.checked);
   return (
     <label className="mt-3 inline-flex items-center gap-2 text-[12px] text-zinc-400 cursor-pointer select-none">
-      <input
-        type="checkbox"
+      <Checkbox
         checked={checked}
-        onChange={(e) => {
-          box.checked = e.target.checked;
-          setChecked(e.target.checked);
+        onChange={(next) => {
+          box.checked = next;
+          setChecked(next);
         }}
-        className="h-3.5 w-3.5 rounded border-zinc-600 bg-zinc-800 text-sky-500"
       />
       <span>{t(box.label)}</span>
     </label>

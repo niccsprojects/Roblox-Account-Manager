@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useStore } from "../../store";
 import { useTr } from "../../i18n/text";
 import { AnchoredPopover } from "../ui/Popover";
+import { Checkbox } from "../ui/Checkbox";
 
 export function ArgumentsForm({
   open,
@@ -44,22 +45,12 @@ export function ArgumentsForm({
       </div>
 
       <label className="flex items-center gap-2 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={isTeleport}
-          onChange={(e) => toggle("IsTeleport", e.target.checked, setIsTeleport)}
-          className="w-3.5 h-3.5 rounded border-zinc-600 bg-zinc-800 text-sky-500 focus:ring-0 focus:ring-offset-0"
-        />
+        <Checkbox checked={isTeleport} onChange={(v) => toggle("IsTeleport", v, setIsTeleport)} />
         <span className="text-xs text-zinc-300">{t("Is Teleport")}</span>
       </label>
 
       <label className="flex items-center gap-2 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={useOldJoin}
-          onChange={(e) => toggle("UseOldJoin", e.target.checked, setUseOldJoin)}
-          className="w-3.5 h-3.5 rounded border-zinc-600 bg-zinc-800 text-sky-500 focus:ring-0 focus:ring-offset-0"
-        />
+        <Checkbox checked={useOldJoin} onChange={(v) => toggle("UseOldJoin", v, setUseOldJoin)} />
         <span className="text-xs text-zinc-300">{t("Use Old Join Method")}</span>
       </label>
     </AnchoredPopover>

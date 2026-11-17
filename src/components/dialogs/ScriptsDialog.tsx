@@ -33,6 +33,7 @@ import {
 } from "../../scripting/security";
 import { createScriptWorker } from "../../scripting/workerSource";
 import { Select } from "../ui/Select";
+import { Checkbox } from "../ui/Checkbox";
 import { ContextMenuPopup, DropdownMenu, MenuDivider, MenuEntry, MenuItems, type MenuItem } from "../ui/Menu";
 import type {
   ManagedScript,
@@ -3283,13 +3284,9 @@ await ram.settings.set("endpoint", "http://127.0.0.1:3847/ram/bridge");
                     </div>
 
                     <label className="flex items-center gap-2 text-[12px] text-zinc-300">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={draft.autoStart}
-                        onChange={(event) =>
-                          updateDraft((prev) => ({ ...prev, autoStart: event.target.checked }))
-                        }
-                        className="h-3.5 w-3.5 accent-sky-500"
+                        onChange={(autoStart) => updateDraft((prev) => ({ ...prev, autoStart }))}
                       />
                       {t("Auto start when app launches")}
                     </label>
@@ -3768,12 +3765,10 @@ function ScriptUiRenderer({
           const checked = Boolean(element.value);
           return (
             <label key={element.id} className="inline-flex items-center gap-2 text-[12px] text-zinc-300">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={checked}
                 disabled={element.disabled}
-                onChange={(event) => {
-                  const value = event.target.checked;
+                onChange={(value) => {
                   updateElementValue(element.id, value);
                   onEvent(scriptId, {
                     id: element.id,
@@ -3781,7 +3776,6 @@ function ScriptUiRenderer({
                     value,
                   });
                 }}
-                className="h-3.5 w-3.5 accent-sky-500"
               />
               {element.label || element.text || element.id}
             </label>

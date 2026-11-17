@@ -4,8 +4,9 @@ import { useStore } from "../../store";
 import { useTr } from "../../i18n/text";
 import { Tooltip } from "../ui/Tooltip";
 import { NumericInput } from "../ui/NumericInput";
-import { X, ChevronDown, Check } from "lucide-react";
+import { X, ChevronDown } from "lucide-react";
 import { Modal, ModalTitle } from "../ui/Modal";
+import { Checkbox } from "../ui/Checkbox";
 import { DropdownMenu, MenuDivider, MenuEntry } from "../ui/Menu";
 
 interface BottingDialogProps {
@@ -14,32 +15,6 @@ interface BottingDialogProps {
 }
 
 type BottingRowAction = "disconnect" | "close" | "closeDisconnect" | "restartClient" | "restartLoop";
-
-function ThemedCheckbox({
-  checked,
-  disabled,
-  onToggle,
-  ariaLabel,
-}: {
-  checked: boolean;
-  disabled?: boolean;
-  onToggle: () => void;
-  ariaLabel: string;
-}) {
-  return (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={checked}
-      aria-label={ariaLabel}
-      disabled={disabled}
-      onClick={onToggle}
-      className="theme-check"
-    >
-      <Check size={11} strokeWidth={3} className="theme-check-icon" />
-    </button>
-  );
-}
 
 function canRunBottingActionOnRow(
   row: { disconnected?: boolean; isPlayer?: boolean } | null,
@@ -935,10 +910,10 @@ export function BottingDialog({ open, onClose }: BottingDialogProps) {
                 <div className="mt-3 rounded-xl border theme-border theme-soft p-2.5 animate-fade-in-up">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <label className="inline-flex items-center gap-1.5 rounded-md border theme-border px-2 py-1 text-[11px]">
-                      <ThemedCheckbox
+                      <Checkbox
                         checked={allVisibleBulkSelected}
                         disabled={actionButtonsLocked || liveRows.length === 0}
-                        onToggle={() => {
+                        onChange={() => {
                           if (allVisibleBulkSelected) {
                             setBulkSelected([]);
                           } else {
@@ -1117,10 +1092,10 @@ export function BottingDialog({ open, onClose }: BottingDialogProps) {
                           <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
                             <div className="min-w-0 flex items-start gap-2.5">
                               <div className="mt-1 inline-flex items-center">
-                                <ThemedCheckbox
+                                <Checkbox
                                   checked={isBulkSelected}
                                   disabled={actionButtonsLocked}
-                                  onToggle={() => toggleBulkSelected(userId)}
+                                  onChange={() => toggleBulkSelected(userId)}
                                   ariaLabel={t("Select account {{id}}", { id: userId })}
                                 />
                               </div>
