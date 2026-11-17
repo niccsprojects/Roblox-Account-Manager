@@ -607,11 +607,6 @@ body {
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
-@keyframes tooltip-pop {
-  from { opacity: 0; transform: translate3d(0, var(--tt-from-y, 6px), 0) scale(0.985); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-}
-
 @keyframes scale-out {
   from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
   to { opacity: 0; transform: translate3d(0, 1px, 0) scale(0.985); }
@@ -662,10 +657,6 @@ body {
   animation: scale-in 0.15s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.animate-tooltip-pop {
-  animation: tooltip-pop 0.14s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
 .animate-scale-out {
   animation: scale-out 0.1s cubic-bezier(0.4, 0, 1, 1) both;
 }
@@ -684,10 +675,6 @@ body {
 
   .restricted-fluid-svg animate {
     display: none;
-  }
-
-  .animate-tooltip-pop {
-    animation: none !important;
   }
 }
 
