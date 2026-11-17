@@ -28,12 +28,15 @@ import { VersionsDialog } from "./components/dialogs/VersionsDialog";
 import { IsolationProgressOverlay } from "./components/IsolationProgressOverlay";
 import { ScriptsDialog } from "./components/dialogs/ScriptsDialog";
 import { useTr } from "./i18n/text";
+import { usePersistentLayer } from "./components/ui/usePersistentLayer";
 import { ENABLE_NEXUS } from "./featureFlags";
 
 function AppContent() {
   const t = useTr();
   const store = useStore();
   const hasCheckedForUpdatesRef = useRef(false);
+  const toastLayerRef = useRef<HTMLDivElement>(null);
+  usePersistentLayer(toastLayerRef, store.toasts.length > 0);
   const errorLower = (store.error || "").toLowerCase();
   const showCloseRobloxAction =
     errorLower.includes("failed to enable multi roblox") ||
@@ -118,7 +121,11 @@ function AppContent() {
       <ContextMenu />
 
       {store.toasts.length > 0 && (
-        <div className="fixed bottom-10 right-4 z-[60] flex flex-col gap-1.5">
+        <div
+          ref={toastLayerRef}
+          popover="manual"
+          className="fixed bottom-10 right-4 top-auto left-auto m-0 p-0 border-0 bg-transparent overflow-visible z-[60] flex flex-col gap-1.5"
+        >
           {store.toasts.map((msg, i) => (
             <div
               key={i}

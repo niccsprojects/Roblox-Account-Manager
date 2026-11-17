@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useStore } from "../../store";
 import { useConfirm } from "../../hooks/usePrompt";
 import { useTr } from "../../i18n/text";
+import { Modal, ModalTitle } from "../ui/Modal";
 
 interface AssetInfo {
   id: number;
@@ -23,15 +24,7 @@ export function MissingAssetsDialog() {
   const [assets, setAssets] = useState<AssetInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [purchasing, setPurchasing] = useState<Set<number>>(new Set());
-  const [closing, setClosing] = useState(false);
-
-  const handleClose = useCallback(() => {
-    setClosing(true);
-    setTimeout(() => {
-      setClosing(false);
-      store.setMissingAssets(null);
-    }, 100);
-  }, [store]);
+  const handleClose = useCallback(() => store.setMissingAssets(null), [store]);
 
   useEffect(() => {
     if (!data) return;
@@ -85,12 +78,6 @@ export function MissingAssetsDialog() {
       setAssets(infos);
       setLoading(false);
     })();
-
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape" && !e.defaultPrevented) handleClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
   }, [data]);
 
   if (!data) return null;
@@ -126,66 +113,62 @@ export function MissingAssetsDialog() {
   }
 
   return (
-    <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm ${closing ? "animate-fade-out" : "animate-fade-in"}`}
-      onClick={handleClose}
+    <Modal
+      open={!!data}
+      onClose={handleClose}
+      className="theme-modal-scope theme-panel theme-border bg-zinc-900 border border-zinc-800/80 rounded-2xl shadow-2xl w-[440px] max-h-[400px] flex flex-col overflow-hidden"
     >
-      <div
-        className={`theme-modal-scope theme-panel theme-border bg-zinc-900 border border-zinc-800/80 rounded-2xl shadow-2xl w-[440px] max-h-[400px] flex flex-col overflow-hidden ${closing ? "animate-scale-out" : "animate-scale-in"}`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-5 pt-4 pb-3 shrink-0">
-          <h2 className="text-sm font-semibold text-zinc-100">
-            {t("Missing Assets for {{username}}", { username: data.username })}
-          </h2>
-          <button
-            onClick={handleClose}
-            className="text-zinc-600 hover:text-zinc-400 transition-colors"
-          >
-            <X size={16} strokeWidth={2} />
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-5 pb-4 space-y-1.5">
-          {loading && (
-            <p className="text-[11px] text-zinc-500 text-center py-6">{t("Loading asset details...")}</p>
-          )}
-          {!loading && assets.length === 0 && (
-            <p className="text-[11px] text-zinc-500 text-center py-6">{t("No missing assets")}</p>
-          )}
-          {assets.map((asset) => (
-            <div
-              key={asset.id}
-              className="flex items-center gap-3 p-2 bg-zinc-800/30 rounded-lg"
-            >
-              {asset.thumbnailUrl ? (
-                <img
-                  src={asset.thumbnailUrl}
-                  alt=""
-                  className="w-10 h-10 rounded bg-zinc-700 object-cover shrink-0"
-                />
-              ) : (
-                <div className="w-10 h-10 rounded bg-zinc-700 shrink-0" />
-              )}
-              <div className="flex-1 min-w-0">
-                <div className="text-xs text-zinc-200 truncate">{asset.name}</div>
-                <div className="text-[10px] text-zinc-500">
-                  {asset.price !== null ? `R$ ${asset.price}` : t("Not for sale")}
-                </div>
-              </div>
-              {asset.isForSale && asset.productId && (
-                <button
-                  onClick={() => handleBuy(asset)}
-                  disabled={purchasing.has(asset.id)}
-                  className="px-2.5 py-1 bg-emerald-600/80 hover:bg-emerald-500 disabled:bg-zinc-700 text-white text-[10px] font-medium rounded-lg transition-colors shrink-0"
-                >
-                  {purchasing.has(asset.id) ? "..." : t("Buy")}
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
+      <div className="flex items-center justify-between px-5 pt-4 pb-3 shrink-0">
+        <ModalTitle className="text-sm font-semibold text-zinc-100">
+          {t("Missing Assets for {{username}}", { username: data.username })}
+        </ModalTitle>
+        <button
+          onClick={handleClose}
+          className="text-zinc-600 hover:text-zinc-400 transition-colors"
+        >
+          <X size={16} strokeWidth={2} />
+        </button>
       </div>
-    </div>
+
+      <div className="flex-1 overflow-y-auto px-5 pb-4 space-y-1.5">
+        {loading && (
+          <p className="text-[11px] text-zinc-500 text-center py-6">{t("Loading asset details...")}</p>
+        )}
+        {!loading && assets.length === 0 && (
+          <p className="text-[11px] text-zinc-500 text-center py-6">{t("No missing assets")}</p>
+        )}
+        {assets.map((asset) => (
+          <div
+            key={asset.id}
+            className="flex items-center gap-3 p-2 bg-zinc-800/30 rounded-lg"
+          >
+            {asset.thumbnailUrl ? (
+              <img
+                src={asset.thumbnailUrl}
+                alt=""
+                className="w-10 h-10 rounded bg-zinc-700 object-cover shrink-0"
+              />
+            ) : (
+              <div className="w-10 h-10 rounded bg-zinc-700 shrink-0" />
+            )}
+            <div className="flex-1 min-w-0">
+              <div className="text-xs text-zinc-200 truncate">{asset.name}</div>
+              <div className="text-[10px] text-zinc-500">
+                {asset.price !== null ? `R$ ${asset.price}` : t("Not for sale")}
+              </div>
+            </div>
+            {asset.isForSale && asset.productId && (
+              <button
+                onClick={() => handleBuy(asset)}
+                disabled={purchasing.has(asset.id)}
+                className="px-2.5 py-1 bg-emerald-600/80 hover:bg-emerald-500 disabled:bg-zinc-700 text-white text-[10px] font-medium rounded-lg transition-colors shrink-0"
+              >
+                {purchasing.has(asset.id) ? "..." : t("Buy")}
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </Modal>
   );
 }

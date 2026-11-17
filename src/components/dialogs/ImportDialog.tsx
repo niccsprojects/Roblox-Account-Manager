@@ -3,11 +3,11 @@ import { X, File as FileIcon } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useStore } from "../../store";
-import { useModalClose } from "../../hooks/useModalClose";
 import { usePrompt } from "../../hooks/usePrompt";
 import { SlidingTabBar } from "../ui/SlidingTabBar";
 import { useTr } from "../../i18n/text";
 import { COOKIE_PATTERN } from "../../utils/cookies";
+import { Modal, ModalTitle } from "../ui/Modal";
 
 type TabId = "cookie" | "userpass" | "legacy";
 
@@ -48,7 +48,6 @@ export function ImportDialog({
   const t = useTr();
   const store = useStore();
   const prompt = usePrompt();
-  const { visible, closing, handleClose } = useModalClose(open, onClose);
   const [tab, setTab] = useState<TabId>("cookie");
   const [input, setInput] = useState("");
   const [importing, setImporting] = useState(false);
@@ -65,12 +64,7 @@ export function ImportDialog({
     setResults([]);
     setProgress("");
     setSelectedFileName("");
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape" && !e.defaultPrevented) handleClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, handleClose, defaultTab]);
+  }, [open, defaultTab]);
 
   const { addToast } = store;
   useEffect(() => {
@@ -89,7 +83,6 @@ export function ImportDialog({
     }
   }, [open, tab]);
 
-  if (!visible) return null;
 
   async function handleImportCookie() {
     const lines = input.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -295,127 +288,123 @@ export function ImportDialog({
   ];
 
   return (
-    <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm ${closing ? "animate-fade-out" : "animate-fade-in"}`}
-      onClick={handleClose}
+    <Modal
+      open={open}
+      onClose={onClose}
+      className={`theme-modal-scope theme-panel theme-border bg-zinc-900 border border-zinc-800/80 rounded-2xl shadow-2xl w-[560px] ${tab === "legacy" ? "max-h-[320px]" : "max-h-[420px]"} flex flex-col overflow-hidden`}
     >
-      <div
-        className={`theme-modal-scope theme-panel theme-border bg-zinc-900 border border-zinc-800/80 rounded-2xl shadow-2xl w-[560px] ${tab === "legacy" ? "max-h-[320px]" : "max-h-[420px]"} flex flex-col overflow-hidden ${closing ? "animate-scale-out" : "animate-scale-in"}`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-5 pt-4 pb-0">
-          <h2 className="text-sm font-semibold text-zinc-100">{t("Import Accounts")}</h2>
-          <button onClick={handleClose} className="text-zinc-600 hover:text-zinc-400 transition-colors">
-            <X size={16} strokeWidth={2} />
-          </button>
-        </div>
+      <div className="flex items-center justify-between px-5 pt-4 pb-0">
+        <ModalTitle className="text-sm font-semibold text-zinc-100">{t("Import Accounts")}</ModalTitle>
+        <button onClick={onClose} className="text-zinc-600 hover:text-zinc-400 transition-colors">
+          <X size={16} strokeWidth={2} />
+        </button>
+      </div>
 
-        <div className="pt-1">
-          <SlidingTabBar
-            tabs={tabs}
-            activeTab={tab}
-            onTabChange={(id) => handleTabChange(id as TabId)}
-          />
-        </div>
+      <div className="pt-1">
+        <SlidingTabBar
+          tabs={tabs}
+          activeTab={tab}
+          onTabChange={(id) => handleTabChange(id as TabId)}
+        />
+      </div>
 
-        <div className={`px-5 pb-4 ${tab === "legacy" ? "pt-2" : "flex-1 flex flex-col min-h-0"}`}>
-          {tab === "cookie" ? (
-            <>
-              <p className="text-[11px] text-zinc-500 mb-2">{t("Paste one .ROBLOSECURITY cookie per line. username:password:cookie lines work too.")}</p>
-              <textarea
-                ref={textareaRef}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onDrop={handleDrop}
-                onDragOver={(e) => e.preventDefault()}
-                disabled={importing}
-                placeholder={t("_|WARNING:-DO-NOT-SHARE...")}
-                className="flex-1 min-h-[100px] max-h-[140px] w-full p-3 bg-zinc-800/50 border border-zinc-700/50 rounded-lg text-xs text-zinc-300 font-mono placeholder-zinc-600 resize-none focus:outline-none focus:border-zinc-600 transition-colors disabled:opacity-50"
-                spellCheck={false}
-              />
-            </>
-          ) : tab === "userpass" ? (
-            <>
-              <p className="text-[11px] text-zinc-500 mb-2">{t("Paste one username:password per line. A secure browser opens for each to finish sign-in. username:password:cookie lines import directly without a browser.")}</p>
-              <textarea
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                disabled={importing}
-                placeholder={t("username:password")}
-                className="flex-1 min-h-[100px] max-h-[140px] w-full p-3 bg-zinc-800/50 border border-zinc-700/50 rounded-lg text-xs text-zinc-300 font-mono placeholder-zinc-600 resize-none focus:outline-none focus:border-zinc-600 transition-colors disabled:opacity-50"
-                spellCheck={false}
-              />
-              <p className="text-[11px] text-zinc-600 mt-2">{t("Complete any CAPTCHA or 2-step verification in the browser window. This finishes automatically.")}</p>
-            </>
-          ) : (
-            <>
-              <p className="text-[11px] text-zinc-500 mb-3">{t("Select an old AccountData.json file to merge into your current accounts.")}</p>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".json,application/json"
-                className="hidden"
-                onChange={handleLegacyFileChange}
-              />
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                onDrop={handleLegacyFileDrop}
-                onDragOver={(e) => e.preventDefault()}
-                disabled={importing}
-                className="w-full px-4 py-3 bg-zinc-800/50 hover:bg-zinc-700/55 border border-dashed border-zinc-600/70 rounded-xl text-left transition-colors disabled:opacity-50"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="h-8 w-8 rounded-lg bg-zinc-900/70 border border-zinc-700/70 flex items-center justify-center text-zinc-400">
-                    <FileIcon size={14} strokeWidth={1.75} />
-                  </div>
-                  <div>
-                    <div className="text-xs text-zinc-200 font-medium">{t("Choose AccountData.json")}</div>
-                    <div className="text-[11px] text-zinc-500">{t("Click to browse or drop file here")}</div>
-                  </div>
+      <div className={`px-5 pb-4 ${tab === "legacy" ? "pt-2" : "flex-1 flex flex-col min-h-0"}`}>
+        {tab === "cookie" ? (
+          <>
+            <p className="text-[11px] text-zinc-500 mb-2">{t("Paste one .ROBLOSECURITY cookie per line. username:password:cookie lines work too.")}</p>
+            <textarea
+              ref={textareaRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onDrop={handleDrop}
+              onDragOver={(e) => e.preventDefault()}
+              disabled={importing}
+              placeholder={t("_|WARNING:-DO-NOT-SHARE...")}
+              className="flex-1 min-h-[100px] max-h-[140px] w-full p-3 bg-zinc-800/50 border border-zinc-700/50 rounded-lg text-xs text-zinc-300 font-mono placeholder-zinc-600 resize-none focus:outline-none focus:border-zinc-600 transition-colors disabled:opacity-50"
+              spellCheck={false}
+            />
+          </>
+        ) : tab === "userpass" ? (
+          <>
+            <p className="text-[11px] text-zinc-500 mb-2">{t("Paste one username:password per line. A secure browser opens for each to finish sign-in. username:password:cookie lines import directly without a browser.")}</p>
+            <textarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              disabled={importing}
+              placeholder={t("username:password")}
+              className="flex-1 min-h-[100px] max-h-[140px] w-full p-3 bg-zinc-800/50 border border-zinc-700/50 rounded-lg text-xs text-zinc-300 font-mono placeholder-zinc-600 resize-none focus:outline-none focus:border-zinc-600 transition-colors disabled:opacity-50"
+              spellCheck={false}
+            />
+            <p className="text-[11px] text-zinc-600 mt-2">{t("Complete any CAPTCHA or 2-step verification in the browser window. This finishes automatically.")}</p>
+          </>
+        ) : (
+          <>
+            <p className="text-[11px] text-zinc-500 mb-3">{t("Select an old AccountData.json file to merge into your current accounts.")}</p>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={handleLegacyFileChange}
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              onDrop={handleLegacyFileDrop}
+              onDragOver={(e) => e.preventDefault()}
+              disabled={importing}
+              className="w-full px-4 py-3 bg-zinc-800/50 hover:bg-zinc-700/55 border border-dashed border-zinc-600/70 rounded-xl text-left transition-colors disabled:opacity-50"
+            >
+              <div className="flex items-center gap-3">
+                <div className="h-8 w-8 rounded-lg bg-zinc-900/70 border border-zinc-700/70 flex items-center justify-center text-zinc-400">
+                  <FileIcon size={14} strokeWidth={1.75} />
                 </div>
-              </button>
-              <div className="mt-2 text-[11px] text-zinc-500 min-h-[16px] truncate">
-                {selectedFileName
-                  ? t("Selected file: {{name}}", { name: selectedFileName })
-                  : t("No file selected")}
+                <div>
+                  <div className="text-xs text-zinc-200 font-medium">{t("Choose AccountData.json")}</div>
+                  <div className="text-[11px] text-zinc-500">{t("Click to browse or drop file here")}</div>
+                </div>
               </div>
-            </>
-          )}
-
-          {results.length > 0 && (
-            <div className="mt-2 max-h-[80px] overflow-y-auto space-y-0.5">
-              {results.map((r, i) => (
-                <div key={i} className={`text-[11px] ${r.ok ? "text-emerald-400" : "text-red-400"}`}>
-                  {r.text}
-                </div>
-              ))}
+            </button>
+            <div className="mt-2 text-[11px] text-zinc-500 min-h-[16px] truncate">
+              {selectedFileName
+                ? t("Selected file: {{name}}", { name: selectedFileName })
+                : t("No file selected")}
             </div>
-          )}
+          </>
+        )}
 
-          <div className={`flex items-center mt-3 ${tab === "legacy" ? "justify-start" : "justify-between"}`}>
-            <span className="text-[11px] text-zinc-500">{progress}</span>
-            {tab === "cookie" && (
-              <button
-                onClick={handleImportCookie}
-                disabled={importing || !input.trim()}
-                className="px-4 py-1.5 bg-sky-600 hover:bg-sky-500 disabled:bg-zinc-700 disabled:text-zinc-500 text-white text-xs font-medium rounded-lg transition-colors"
-              >
-                {importing ? t("Importing...") : t("Import")}
-              </button>
-            )}
-            {tab === "userpass" && (
-              <button
-                onClick={handleImportUserPass}
-                disabled={importing || !input.trim()}
-                className="px-4 py-1.5 bg-sky-600 hover:bg-sky-500 disabled:bg-zinc-700 disabled:text-zinc-500 text-white text-xs font-medium rounded-lg transition-colors"
-              >
-                {importing ? t("Signing in...") : t("Log in & Add")}
-              </button>
-            )}
+        {results.length > 0 && (
+          <div className="mt-2 max-h-[80px] overflow-y-auto space-y-0.5">
+            {results.map((r, i) => (
+              <div key={i} className={`text-[11px] ${r.ok ? "text-emerald-400" : "text-red-400"}`}>
+                {r.text}
+              </div>
+            ))}
           </div>
+        )}
+
+        <div className={`flex items-center mt-3 ${tab === "legacy" ? "justify-start" : "justify-between"}`}>
+          <span className="text-[11px] text-zinc-500">{progress}</span>
+          {tab === "cookie" && (
+            <button
+              onClick={handleImportCookie}
+              disabled={importing || !input.trim()}
+              className="px-4 py-1.5 bg-sky-600 hover:bg-sky-500 disabled:bg-zinc-700 disabled:text-zinc-500 text-white text-xs font-medium rounded-lg transition-colors"
+            >
+              {importing ? t("Importing...") : t("Import")}
+            </button>
+          )}
+          {tab === "userpass" && (
+            <button
+              onClick={handleImportUserPass}
+              disabled={importing || !input.trim()}
+              className="px-4 py-1.5 bg-sky-600 hover:bg-sky-500 disabled:bg-zinc-700 disabled:text-zinc-500 text-white text-xs font-medium rounded-lg transition-colors"
+            >
+              {importing ? t("Signing in...") : t("Log in & Add")}
+            </button>
+          )}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

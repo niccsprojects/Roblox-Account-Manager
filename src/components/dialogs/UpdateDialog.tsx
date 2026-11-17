@@ -2,9 +2,9 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { AlertTriangle, Info, X } from "lucide-react";
 import { useStore } from "../../store";
-import { useModalClose } from "../../hooks/useModalClose";
 import { useTr } from "../../i18n/text";
 import { getUpdaterSkipVersionKey } from "../../updaterChannels";
+import { Modal, ModalTitle } from "../ui/Modal";
 
 type Phase = "available" | "downloading" | "ready" | "installing" | "error";
 
@@ -479,9 +479,7 @@ export function UpdateDialog() {
   const store = useStore();
   const open = store.updateDialogOpen;
   const info = store.updateInfo;
-  const { visible, closing, handleClose } = useModalClose(open, () =>
-    store.setUpdateDialogOpen(false)
-  );
+  const handleClose = useCallback(() => store.setUpdateDialogOpen(false), [store]);
 
   const [phase, setPhase] = useState<Phase>("available");
   const [progress, setProgress] = useState<DownloadProgress>({ downloaded: 0, total: null, speed: 0 });
@@ -617,129 +615,126 @@ export function UpdateDialog() {
     handleClose();
   }, [info, handleClose]);
 
-  if (!visible || !info) return null;
+  if (!info) return null;
 
   const pct = progress.total ? Math.round((progress.downloaded / progress.total) * 100) : 0;
 
   return (
-    <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm ${closing ? "animate-fade-out" : "animate-fade-in"}`}
-      onClick={phase === "downloading" || phase === "installing" ? undefined : handleClose}
+    <Modal
+      open={open}
+      onClose={handleClose}
+      dismissible={phase !== "downloading" && phase !== "installing"}
+      className="theme-panel theme-border rounded-xl w-full max-w-lg mx-4 shadow-2xl flex flex-col"
     >
-      <div
-        className={`theme-panel theme-border rounded-xl w-full max-w-lg mx-4 shadow-2xl flex flex-col ${closing ? "animate-scale-out" : "animate-scale-in"}`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-5 pt-5 pb-3">
-          <h2 className="text-sm font-semibold text-[var(--panel-fg)]">{t("Update Available")}</h2>
-          {phase !== "downloading" && phase !== "installing" && (
-            <button onClick={handleClose} className="theme-muted hover:opacity-100 transition-opacity">
-              <X size={16} strokeWidth={2} />
+      <div className="flex items-center justify-between px-5 pt-5 pb-3">
+        <ModalTitle className="text-sm font-semibold text-[var(--panel-fg)]">{t("Update Available")}</ModalTitle>
+        {phase !== "downloading" && phase !== "installing" && (
+          <button onClick={handleClose} className="theme-muted hover:opacity-100 transition-opacity">
+            <X size={16} strokeWidth={2} />
+          </button>
+        )}
+      </div>
+
+      <div className="px-5 pb-3">
+        <div className="text-xs font-medium theme-muted mb-1.5">{t("Release Notes")}</div>
+        <div className="theme-input rounded-lg px-3.5 py-3 max-h-56 overflow-y-auto text-[12px] text-[var(--panel-fg)] leading-[1.55]">
+          {releaseNotes
+            ? renderedNotes
+            : t("Could not load release notes")}
+        </div>
+      </div>
+
+      {(phase === "downloading" || phase === "ready") && (
+        <div className="px-5 pb-3">
+          <div className="w-full h-2 rounded-full bg-zinc-700/50 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-sky-500 transition-all duration-300"
+              style={{ width: `${progress.total ? pct : 0}%` }}
+            />
+          </div>
+          <div className="flex justify-between mt-1.5 text-xs theme-muted">
+            <span>
+              {progress.total
+                ? `${pct}% — ${formatBytes(progress.downloaded)} / ${formatBytes(progress.total)}`
+                : formatBytes(progress.downloaded)}
+            </span>
+            {phase === "downloading" && progress.speed > 0 && (
+              <span>{formatBytes(progress.speed)}/s</span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {phase === "error" && (
+        <div className="px-5 pb-3">
+          <div className="rounded-lg bg-red-500/10 border border-red-500/20 px-3 py-2 text-xs text-red-400">
+            {errorMsg}
+          </div>
+        </div>
+      )}
+
+      <div className="flex items-center justify-between px-5 pb-5 pt-2 border-t border-[var(--border-color)]">
+        <div className="flex gap-2">
+          {phase === "available" && (
+            <>
+              <button
+                onClick={skipVersion}
+                className="px-3 py-1.5 rounded-md text-xs text-zinc-400 hover:text-zinc-200 hover:bg-zinc-700/50 transition-colors"
+              >
+                {t("Skip This Version")}
+              </button>
+              <button
+                onClick={handleClose}
+                className="px-3 py-1.5 rounded-md text-xs text-zinc-400 hover:text-zinc-200 hover:bg-zinc-700/50 transition-colors"
+              >
+                {t("Remind Me Later")}
+              </button>
+            </>
+          )}
+        </div>
+        <div>
+          {phase === "available" && (
+            <button
+              onClick={startDownload}
+              className="px-4 py-1.5 rounded-md text-xs font-medium bg-sky-600 hover:bg-sky-500 text-white transition-colors"
+            >
+              {t("Download Update")}
+            </button>
+          )}
+          {phase === "downloading" && (
+            <button
+              disabled
+              className="px-4 py-1.5 rounded-md text-xs font-medium bg-sky-600/50 text-white/60 cursor-not-allowed"
+            >
+              {t("Downloading update...")}
+            </button>
+          )}
+          {phase === "ready" && (
+            <button
+              onClick={installAndRestart}
+              className="px-4 py-1.5 rounded-md text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
+            >
+              {t("Install & Restart")}
+            </button>
+          )}
+          {phase === "installing" && (
+            <button
+              disabled
+              className="px-4 py-1.5 rounded-md text-xs font-medium bg-emerald-600/50 text-white/60 cursor-not-allowed"
+            >
+              {t("Installing...")}
+            </button>
+          )}
+          {phase === "error" && (
+            <button
+              onClick={startDownload}
+              className="px-4 py-1.5 rounded-md text-xs font-medium bg-sky-600 hover:bg-sky-500 text-white transition-colors"
+            >
+              {t("Download Update")}
             </button>
           )}
         </div>
-
-        <div className="px-5 pb-3">
-          <div className="text-xs font-medium theme-muted mb-1.5">{t("Release Notes")}</div>
-          <div className="theme-input rounded-lg px-3.5 py-3 max-h-56 overflow-y-auto text-[12px] text-[var(--panel-fg)] leading-[1.55]">
-            {releaseNotes
-              ? renderedNotes
-              : t("Could not load release notes")}
-          </div>
-        </div>
-
-        {(phase === "downloading" || phase === "ready") && (
-          <div className="px-5 pb-3">
-            <div className="w-full h-2 rounded-full bg-zinc-700/50 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-sky-500 transition-all duration-300"
-                style={{ width: `${progress.total ? pct : 0}%` }}
-              />
-            </div>
-            <div className="flex justify-between mt-1.5 text-xs theme-muted">
-              <span>
-                {progress.total
-                  ? `${pct}% — ${formatBytes(progress.downloaded)} / ${formatBytes(progress.total)}`
-                  : formatBytes(progress.downloaded)}
-              </span>
-              {phase === "downloading" && progress.speed > 0 && (
-                <span>{formatBytes(progress.speed)}/s</span>
-              )}
-            </div>
-          </div>
-        )}
-
-        {phase === "error" && (
-          <div className="px-5 pb-3">
-            <div className="rounded-lg bg-red-500/10 border border-red-500/20 px-3 py-2 text-xs text-red-400">
-              {errorMsg}
-            </div>
-          </div>
-        )}
-
-        <div className="flex items-center justify-between px-5 pb-5 pt-2 border-t border-[var(--border-color)]">
-          <div className="flex gap-2">
-            {phase === "available" && (
-              <>
-                <button
-                  onClick={skipVersion}
-                  className="px-3 py-1.5 rounded-md text-xs text-zinc-400 hover:text-zinc-200 hover:bg-zinc-700/50 transition-colors"
-                >
-                  {t("Skip This Version")}
-                </button>
-                <button
-                  onClick={handleClose}
-                  className="px-3 py-1.5 rounded-md text-xs text-zinc-400 hover:text-zinc-200 hover:bg-zinc-700/50 transition-colors"
-                >
-                  {t("Remind Me Later")}
-                </button>
-              </>
-            )}
-          </div>
-          <div>
-            {phase === "available" && (
-              <button
-                onClick={startDownload}
-                className="px-4 py-1.5 rounded-md text-xs font-medium bg-sky-600 hover:bg-sky-500 text-white transition-colors"
-              >
-                {t("Download Update")}
-              </button>
-            )}
-            {phase === "downloading" && (
-              <button
-                disabled
-                className="px-4 py-1.5 rounded-md text-xs font-medium bg-sky-600/50 text-white/60 cursor-not-allowed"
-              >
-                {t("Downloading update...")}
-              </button>
-            )}
-            {phase === "ready" && (
-              <button
-                onClick={installAndRestart}
-                className="px-4 py-1.5 rounded-md text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
-              >
-                {t("Install & Restart")}
-              </button>
-            )}
-            {phase === "installing" && (
-              <button
-                disabled
-                className="px-4 py-1.5 rounded-md text-xs font-medium bg-emerald-600/50 text-white/60 cursor-not-allowed"
-              >
-                {t("Installing...")}
-              </button>
-            )}
-            {phase === "error" && (
-              <button
-                onClick={startDownload}
-                className="px-4 py-1.5 rounded-md text-xs font-medium bg-sky-600 hover:bg-sky-500 text-white transition-colors"
-              >
-                {t("Download Update")}
-              </button>
-            )}
-          </div>
-        </div>
       </div>
-    </div>
+    </Modal>
   );
 }

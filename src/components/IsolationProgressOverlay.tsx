@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { ShieldCheck, ShieldAlert, Loader2, CheckCircle2 } from "lucide-react";
 import { useTr } from "../i18n/text";
+import { usePersistentLayer } from "./ui/usePersistentLayer";
 
 interface IsolationProgress {
   stage: string;
@@ -27,6 +28,8 @@ export function IsolationProgressOverlay() {
   const [progress, setProgress] = useState<IsolationProgress | null>(null);
   const [visible, setVisible] = useState(false);
   const hideTimerRef = useRef<number | null>(null);
+  const layerRef = useRef<HTMLDivElement>(null);
+  usePersistentLayer(layerRef, visible && !!progress);
 
   useEffect(() => {
     const unlisten = listen<IsolationProgress>("isolation-progress", (e) => {
@@ -76,7 +79,11 @@ export function IsolationProgressOverlay() {
     : "text-sky-400";
 
   return (
-    <div className="pointer-events-none fixed top-12 left-1/2 -translate-x-1/2 z-[80] animate-fade-in">
+    <div
+      ref={layerRef}
+      popover="manual"
+      className="pointer-events-none fixed top-12 left-1/2 -translate-x-1/2 bottom-auto right-auto m-0 p-0 border-0 bg-transparent overflow-visible z-[80] animate-fade-in"
+    >
       <div className="theme-modal-scope theme-panel theme-border pointer-events-auto rounded-2xl border border-zinc-800/80 bg-zinc-900/95 backdrop-blur shadow-2xl px-4 py-3 min-w-[320px] max-w-[440px]">
         <div className="flex items-start gap-3">
           <div className="mt-0.5 shrink-0">
