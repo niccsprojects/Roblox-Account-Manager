@@ -908,5 +908,6 @@
   "Key {{index}} of {{count}} ({{hint}})": "Schlüssel {{index}} von {{count}} ({{hint}})",
   "{{count}} keys": "{{count}} Schlüssel",
   "{{count}} on cooldown": "{{count}} im Cooldown",
-  "{{count}} rejected": "{{count}} abgelehnt"
+  "{{count}} rejected": "{{count}} abgelehnt",
+  "Notifications": "Benachrichtigungen"
 }

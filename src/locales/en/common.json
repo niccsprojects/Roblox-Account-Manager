@@ -910,5 +910,6 @@
   "Key {{index}} of {{count}} ({{hint}})": "Key {{index}} of {{count}} ({{hint}})",
   "{{count}} keys": "{{count}} keys",
   "{{count}} on cooldown": "{{count}} on cooldown",
-  "{{count}} rejected": "{{count}} rejected"
+  "{{count}} rejected": "{{count}} rejected",
+  "Notifications": "Notifications"
 }

@@ -617,11 +617,6 @@ body {
   to { opacity: 0; max-height: 0; }
 }
 
-@keyframes toast-in {
-  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.985); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-}
-
 @keyframes shimmer {
   0% { background-position: -200% 0; }
   100% { background-position: 200% 0; }
@@ -672,10 +667,6 @@ body {
 .animate-collapse {
   animation: collapse 0.1s ease-in both;
   overflow: hidden;
-}
-
-.animate-toast {
-  animation: toast-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 :is([data-slot="dialog-backdrop"], [data-slot="alert-dialog-backdrop"]) {
@@ -796,6 +787,29 @@ body {
   outline: 1px solid var(--accent-color);
   outline-offset: 2px;
   border-radius: 6px;
+}
+
+[data-slot="toast-list"] {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-slot="toast"] {
+  transition:
+    opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    translate 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    scale 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-slot="toast"][data-starting-style] {
+  opacity: 0;
+  translate: 0 8px;
+  scale: 0.985;
 }
 
 @media (prefers-reduced-motion: reduce) {

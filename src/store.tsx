@@ -33,6 +33,7 @@ import {
 } from "./updaterChannels";
 import { addRecentJob, recordRecentGame } from "./components/server-list/types";
 import afkCycleSound from "./assets/afk-cycle.wav";
+import { showToast } from "./components/ui/Toasts";
 
 async function playAfkCycleSound() {
   try {
@@ -313,7 +314,6 @@ export interface StoreValue {
   reorderMode: boolean;
   setReorderMode: (v: boolean) => void;
 
-  toasts: string[];
   addToast: (msg: string) => void;
   actionStatus: ActionStatusState | null;
   modal: { title: string; content: string } | null;
@@ -469,7 +469,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [reorderMode, setReorderMode] = useState(false);
   const undoStackRef = useRef<{ order: { id: number; group: string }[]; groupOrder: string }[]>([]);
   const redoStackRef = useRef<{ order: { id: number; group: string }[]; groupOrder: string }[]>([]);
-  const [toasts, setToasts] = useState<string[]>([]);
   const [modal, setModal] = useState<{ title: string; content: string } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [serverListOpen, setServerListOpen] = useState(false);
@@ -713,11 +712,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const addToast = useCallback((msg: string) => {
     // `msg` is usually an i18n key, but some call sites pass an already-localized string (interpolated).
     const localized = i18n.exists(msg) ? tr(msg) : msg;
-    setToasts((prev) => [...prev, localized]);
-    setTimeout(() => setToasts((prev) => prev.slice(1)), 2500);
     const lower = msg.toLowerCase();
+    const failed = lower.includes("error") || lower.includes("failed");
+    showToast(localized, failed);
     let tone: ActionStatusTone = "info";
-    if (lower.includes("error") || lower.includes("failed")) tone = "error";
+    if (failed) tone = "error";
     else if (lower.includes("saved") || lower.includes("updated") || lower.includes("launched")) tone = "success";
     else if (lower.includes("warning")) tone = "warn";
     setActionStatusMessage(msg, tone);
@@ -2641,7 +2640,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setDropIndicator,
     reorderMode,
     setReorderMode,
-    toasts,
     addToast,
     actionStatus,
     modal,
