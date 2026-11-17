@@ -28,7 +28,7 @@ export function FavoriteContextMenu({
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     }
     function handleKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !e.defaultPrevented) onClose();
     }
     document.addEventListener("mousedown", handleClick);
     document.addEventListener("keydown", handleKey);

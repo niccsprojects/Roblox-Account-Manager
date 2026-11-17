@@ -21,6 +21,8 @@
     "@tauri-apps/plugin-global-shortcut": "~2.3.0",
     "@tauri-apps/plugin-process": "^2.0.0",
     "@tauri-apps/plugin-updater": "^2.10.0",
+    "@ui-sdk/core": "0.1.0-beta.7",
+    "@ui-sdk/react": "0.1.0-beta.7",
     "i18next": "^25.8.7",
     "lucide-react": "^0.564.0",
     "react": "^19.2.4",

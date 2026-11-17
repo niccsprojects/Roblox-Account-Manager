@@ -112,7 +112,7 @@ export function AccountUtilsDialog({ open, onClose }: { open: boolean; onClose: 
     })();
 
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") handleClose();
+      if (e.key === "Escape" && !e.defaultPrevented) handleClose();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

@@ -111,7 +111,7 @@ export function ThemeEditorDialog({ open, onClose }: { open: boolean; onClose: (
       });
 
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.defaultPrevented) {
         store.applyThemePreview(openThemeRef.current);
         handleClose();
       }

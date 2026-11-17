@@ -22,7 +22,7 @@ export function ContextMenu() {
       }
     }
     function handleEsc(e: KeyboardEvent) {
-      if (e.key === "Escape") store.closeContextMenu();
+      if (e.key === "Escape" && !e.defaultPrevented) store.closeContextMenu();
     }
     document.addEventListener("mousedown", handleClick);
     document.addEventListener("keydown", handleEsc);

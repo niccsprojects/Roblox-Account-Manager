@@ -27,7 +27,7 @@ export function AccountFieldsDialog({ open, onClose }: { open: boolean; onClose:
     const entries = Object.entries(account.Fields || {});
     setRows(entries.map(([key, value]) => ({ id: nextId++, key, value })));
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") handleClose();
+      if (e.key === "Escape" && !e.defaultPrevented) handleClose();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

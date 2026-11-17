@@ -1,3 +1,4 @@
+@layer ui-sdk;
 @import "tailwindcss";
 
 @theme {
@@ -706,6 +707,81 @@ body {
 
 .animate-toast {
   animation: toast-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+:is([data-slot="dialog-backdrop"], [data-slot="alert-dialog-backdrop"]) {
+  transition: opacity 150ms ease-out;
+}
+
+:is([data-slot="dialog-backdrop"], [data-slot="alert-dialog-backdrop"]):is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+
+:is([data-slot="dialog-backdrop"], [data-slot="alert-dialog-backdrop"])[data-ending-style] {
+  transition-duration: 90ms;
+  transition-timing-function: linear;
+}
+
+:is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
+  transition:
+    opacity 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    translate 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    scale 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]):is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  translate: 0 2px;
+  scale: 0.985;
+}
+
+:is([data-slot="dialog-content"], [data-slot="alert-dialog-content"])[data-ending-style] {
+  translate: 0 1px;
+  transition-duration: 100ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
+}
+
+:is([data-slot="menu-content"], [data-slot="select-content"], [data-slot="popover-content"]) {
+  transition:
+    opacity 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    translate 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    scale 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:is([data-slot="menu-content"], [data-slot="select-content"], [data-slot="popover-content"])[data-starting-style] {
+  opacity: 0;
+  translate: 0 2px;
+  scale: 0.985;
+}
+
+[data-slot="tooltip-content"] {
+  transition:
+    opacity 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    translate 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    scale 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-slot="tooltip-content"][data-starting-style] {
+  opacity: 0;
+  scale: 0.985;
+}
+
+[data-slot="tooltip-content"][data-side="top"][data-starting-style] {
+  translate: 0 6px;
+}
+
+[data-slot="tooltip-content"][data-side="bottom"][data-starting-style] {
+  translate: 0 -6px;
+}
+
+[data-slot="tooltip-content"][data-instant] {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot] {
+    transition: none !important;
+  }
 }
 
 .sidebar-input {

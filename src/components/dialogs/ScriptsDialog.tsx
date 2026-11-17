@@ -2467,7 +2467,7 @@ export function ScriptsDialog({ open, onClose }: ScriptsDialogProps) {
     }
 
     function handleEsc(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !event.defaultPrevented) {
         setNewMenuOpen(false);
       }
     }
@@ -2490,7 +2490,7 @@ export function ScriptsDialog({ open, onClose }: ScriptsDialogProps) {
     }
 
     function handleEsc(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !event.defaultPrevented) {
         closeScriptContextMenu();
       }
     }
