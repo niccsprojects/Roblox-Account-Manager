@@ -778,6 +778,11 @@ body {
   transition: none;
 }
 
+[data-modality="keyboard"] [data-slot="select-item"][data-highlighted] {
+  outline: 1px solid var(--accent-color);
+  outline-offset: -1px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-slot] {
     transition: none !important;

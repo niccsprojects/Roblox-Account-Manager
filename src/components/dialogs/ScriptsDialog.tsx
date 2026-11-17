@@ -3901,27 +3901,21 @@ function ScriptUiRenderer({
           return (
             <label key={element.id} className="block text-[11px] text-zinc-400">
               {element.label || element.id}
-              <select
-                value={value}
-                disabled={element.disabled}
-                style={widthStyle}
-                onChange={(event) => {
-                  const next = event.target.value;
-                  updateElementValue(element.id, next);
-                  onEvent(scriptId, {
-                    id: element.id,
-                    action: "change",
-                    value: next,
-                  });
-                }}
-                className="mt-1 w-full px-2 py-1 rounded-md bg-zinc-800/50 border border-zinc-700/70 text-[12px] text-zinc-200 focus:outline-none focus:border-zinc-500"
-              >
-                {(element.options || []).map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+              <span className="mt-1 block" style={widthStyle}>
+                <Select
+                  value={value}
+                  disabled={element.disabled}
+                  options={element.options || []}
+                  onChange={(next) => {
+                    updateElementValue(element.id, next);
+                    onEvent(scriptId, {
+                      id: element.id,
+                      action: "change",
+                      value: next,
+                    });
+                  }}
+                />
+              </span>
             </label>
           );
         }
