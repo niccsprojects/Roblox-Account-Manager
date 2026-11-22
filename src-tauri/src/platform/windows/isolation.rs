@@ -6,7 +6,7 @@ use windows_sys::Win32::System::Registry::{
     RegCreateKeyExW, RegDeleteTreeW, RegEnumKeyExW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE,
     KEY_ALL_ACCESS,
 };
-use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+use windows_sys::Win32::UI::Shell::{ShellExecuteExW, ShellExecuteW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
 
 const NETWORK_ADAPTER_CLASS_GUID: &str = "{4D36E972-E325-11CE-BFC1-08002BE10318}";
 const MACHINE_GUID_KEY: &str = "SOFTWARE\\Microsoft\\Cryptography";

@@ -300,11 +300,7 @@ fn open_repo_url() -> Result<(), String> {
 
     #[cfg(target_os = "windows")]
     {
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", url])
-            .spawn()
-            .map_err(|e| format!("Failed to open URL: {}", e))?;
-        return Ok(());
+        return platform::windows::launch_url(url);
     }
 
     #[cfg(target_os = "macos")]
