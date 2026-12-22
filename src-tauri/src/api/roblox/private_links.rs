@@ -3,7 +3,7 @@ pub async fn parse_private_server_link_code(
     place_id: i64,
     link_code: &str,
 ) -> Result<String, String> {
-    let client = game_join_client();
+    let client = crate::api::http_client::game_join_client();
 
     let normalized_link_code = normalize_private_server_link_code(link_code);
     if normalized_link_code.is_empty() {
@@ -63,7 +63,7 @@ pub async fn resolve_share_server_link(
     security_token: &str,
     link_id: &str,
 ) -> Result<(Option<i64>, String), String> {
-    let client = game_join_client();
+    let client = crate::api::http_client::game_join_client();
 
     let normalized_link_id = extract_query_param_value_recursive(link_id, "code")
         .unwrap_or_else(|| decode_url_component(link_id.trim()).trim().to_string());
@@ -137,7 +137,7 @@ async fn get_root_place_id_from_universe(
     security_token: &str,
     universe_id: i64,
 ) -> Result<Option<i64>, String> {
-    let client = game_join_client();
+    let client = crate::api::http_client::game_join_client();
     let response = client
         .get(format!(
             "https://games.roblox.com/v1/games?universeIds={}",

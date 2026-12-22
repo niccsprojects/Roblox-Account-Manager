@@ -15,7 +15,7 @@ async fn handle_get_accounts(
         return reply(401, "AllowGetAccounts is disabled", v2);
     }
 
-    if !check_password(&state, &params.password) {
+    if !has_password(&state) {
         return reply(401, "Invalid password", v2);
     }
 
@@ -43,7 +43,7 @@ async fn handle_get_accounts_json(
         return reply(401, "AllowGetAccounts is disabled", v2);
     }
 
-    if !check_password(&state, &params.password) {
+    if !has_password(&state) {
         return reply(401, "Invalid password", v2);
     }
 
@@ -52,8 +52,7 @@ async fn handle_get_accounts_json(
         .as_deref()
         .map(|v| v.eq_ignore_ascii_case("true"))
         .unwrap_or(false)
-        && state.settings.get_bool("WebServer", "AllowGetCookie")
-        && check_password(&state, &params.password);
+        && state.settings.get_bool("WebServer", "AllowGetCookie");
 
     let accounts = match state.accounts.get_all() {
         Ok(a) => a,
@@ -112,6 +111,10 @@ async fn handle_import_cookie(
     Query(params): Query<AccountQuery>,
     v2: bool,
 ) -> Response {
+    if !state.settings.get_bool("WebServer", "AllowAccountEditing") {
+        return reply(401, "AllowAccountEditing is disabled", v2);
+    }
+
     let cookie = match params.cookie {
         Some(ref c) if !c.is_empty() => c,
         _ => return reply(400, "Missing Cookie parameter", v2),
@@ -142,7 +145,7 @@ async fn handle_get_cookie(
         return reply(401, "AllowGetCookie is disabled", v2);
     }
 
-    if !check_password(&state, &params.password) {
+    if !has_password(&state) {
         return reply(401, "Invalid password", v2);
     }
 
@@ -167,6 +170,10 @@ async fn handle_get_csrf_token(
     Query(params): Query<AccountQuery>,
     v2: bool,
 ) -> Response {
+    if !state.settings.get_bool("WebServer", "AllowGetCookie") {
+        return reply(401, "AllowGetCookie is disabled", v2);
+    }
+
     let identifier = match params.account {
         Some(ref a) if !a.is_empty() => a,
         _ => return reply(400, "Missing Account parameter", v2),

@@ -385,6 +385,7 @@ export interface StoreValue {
     body: string;
     releaseChannel: UpdaterReleaseChannel;
     featureChannel: UpdaterFeatureChannel;
+    portable: boolean;
   } | null;
   updateDialogOpen: boolean;
   setUpdateDialogOpen: (open: boolean) => void;
@@ -505,6 +506,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     body: string;
     releaseChannel: UpdaterReleaseChannel;
     featureChannel: UpdaterFeatureChannel;
+    portable: boolean;
   } | null>(null);
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
   const [browserNotice, setBrowserNotice] = useState<{ userId: number; browserName: string } | null>(null);
@@ -2522,6 +2524,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         body: string;
         releaseChannel: UpdaterReleaseChannel;
         featureChannel: UpdaterFeatureChannel;
+        portable: boolean;
       } | null>("check_for_updates_with_channels", {
         releaseChannel,
         featureChannel,
@@ -2546,6 +2549,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         body: update.body ?? "",
         releaseChannel: resolvedReleaseChannel,
         featureChannel: resolvedFeatureChannel,
+        portable: update.portable,
       });
       setUpdateDialogOpen(true);
     } catch (e) {
@@ -2590,6 +2594,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       body: previewBody,
       releaseChannel: "beta",
       featureChannel: "standard",
+      portable: false,
     });
     setUpdateDialogOpen(true);
   }, []);

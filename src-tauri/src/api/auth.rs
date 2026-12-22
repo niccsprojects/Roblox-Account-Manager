@@ -282,6 +282,10 @@ where
             }
             Err(error) => {
                 last_error = error.to_string();
+                let may_have_arrived = error.is_timeout() && !error.is_connect();
+                if may_have_arrived {
+                    break;
+                }
                 if attempt < 2 {
                     sleep(Duration::from_millis(400 * 2_u64.pow(attempt as u32))).await;
                     continue;
@@ -613,7 +617,7 @@ pub async fn set_display_name(
 
 #[cfg(test)]
 mod tests {
-    use super::next_csrf_from_403;
+    use super::{next_csrf_from_403, send_with_csrf};
     use reqwest::header::{HeaderMap, HeaderValue};
     use reqwest::StatusCode;
 
@@ -656,5 +660,26 @@ mod tests {
             next_csrf_from_403(StatusCode::FORBIDDEN, &headers, "same-token"),
             None
         );
+    }
+
+    #[tokio::test]
+    async fn timed_out_request_is_not_sent_twice() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(std::time::Duration::from_millis(300))
+            .build()
+            .unwrap();
+        let mut sent = 0;
+
+        let result = send_with_csrf(&mut "token".to_string(), |_| {
+            sent += 1;
+            client.post(&url)
+        })
+        .await;
+
+        assert!(result.is_err());
+        assert_eq!(sent, 1);
     }
 }

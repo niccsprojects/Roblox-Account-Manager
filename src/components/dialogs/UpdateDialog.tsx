@@ -597,6 +597,15 @@ export function UpdateDialog() {
     }
   }, []);
 
+  const openReleasePage = useCallback(async () => {
+    try {
+      await invoke("open_update_release_page");
+    } catch (e) {
+      setPhase("error");
+      setErrorMsg(String(e));
+    }
+  }, []);
+
   const installAndRestart = useCallback(async () => {
     setPhase("installing");
     try {
@@ -647,6 +656,12 @@ export function UpdateDialog() {
               : t("Could not load release notes")}
           </div>
         </div>
+
+        {info.portable && (
+          <div className="px-5 pb-3 text-xs text-[var(--panel-fg)]">
+            {t("This is the portable version, so it cannot update itself. Download the new portable file from the release page and replace this one.")}
+          </div>
+        )}
 
         {(phase === "downloading" || phase === "ready") && (
           <div className="px-5 pb-3">
@@ -699,10 +714,10 @@ export function UpdateDialog() {
           <div>
             {phase === "available" && (
               <button
-                onClick={startDownload}
+                onClick={info.portable ? openReleasePage : startDownload}
                 className="px-4 py-1.5 rounded-md text-xs font-medium bg-sky-600 hover:bg-sky-500 text-white transition-colors"
               >
-                {t("Download Update")}
+                {info.portable ? t("Open Release Page") : t("Download Update")}
               </button>
             )}
             {phase === "downloading" && (
@@ -731,10 +746,10 @@ export function UpdateDialog() {
             )}
             {phase === "error" && (
               <button
-                onClick={startDownload}
+                onClick={info.portable ? openReleasePage : startDownload}
                 className="px-4 py-1.5 rounded-md text-xs font-medium bg-sky-600 hover:bg-sky-500 text-white transition-colors"
               >
-                {t("Download Update")}
+                {info.portable ? t("Open Release Page") : t("Download Update")}
               </button>
             )}
           </div>

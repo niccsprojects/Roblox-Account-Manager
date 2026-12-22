@@ -259,6 +259,8 @@
   "Loading release notes...": "Loading release notes...",
   "Could not load release notes": "Could not load release notes",
   "Download Update": "Download Update",
+  "Open Release Page": "Open Release Page",
+  "This is the portable version, so it cannot update itself. Download the new portable file from the release page and replace this one.": "This is the portable version, so it cannot update itself. Download the new portable file from the release page and replace this one.",
   "Downloading update...": "Downloading update...",
   "Install & Restart": "Install & Restart",
   "Installing...": "Installing...",

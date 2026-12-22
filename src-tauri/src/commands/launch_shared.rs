@@ -309,93 +309,23 @@ pub(crate) fn patch_client_settings_for_launch(
     }
 }
 
-fn save_browser_tracker_id(
-    state: &AccountStore,
-    user_id: i64,
-    browser_tracker_id: &str,
-) -> Result<(), String> {
-    state.modify(user_id, |account| {
-        account.browser_tracker_id = browser_tracker_id.to_string();
-    })?;
-    Ok(())
-}
-
-#[cfg(target_os = "windows")]
-pub(crate) fn get_or_create_browser_tracker_id(
-    state: &AccountStore,
-    user_id: i64,
-) -> Result<String, String> {
-    let accounts = state.get_all()?;
-    if let Some(existing) = accounts
-        .iter()
-        .find(|a| a.user_id == user_id)
-        .map(|a| a.browser_tracker_id.trim().to_string())
-        .filter(|id| !id.is_empty())
-    {
-        return Ok(existing);
-    }
-
-    let generated = platform::windows::generate_browser_tracker_id();
-    save_browser_tracker_id(state, user_id, &generated)?;
-    Ok(generated)
-}
-
 #[cfg(target_os = "macos")]
-fn get_or_create_browser_tracker_id(state: &AccountStore, user_id: i64) -> Result<String, String> {
-    let accounts = state.get_all()?;
-    if let Some(existing) = accounts
-        .iter()
-        .find(|a| a.user_id == user_id)
-        .map(|a| a.browser_tracker_id.trim().to_string())
-        .filter(|id| !id.is_empty())
-    {
-        return Ok(existing);
-    }
-
-    let generated = platform::macos::generate_browser_tracker_id();
-    save_browser_tracker_id(state, user_id, &generated)?;
-    Ok(generated)
-}
-
+use platform::macos as client_platform;
 #[cfg(target_os = "windows")]
-pub(crate) async fn wait_for_new_roblox_pid(
-    pids_before: &[u32],
-    timeout: std::time::Duration,
-) -> Option<u32> {
-    let deadline = std::time::Instant::now() + timeout;
-    loop {
-        let pids_after = platform::windows::get_roblox_pids();
-        if let Some(pid) = pids_after
-            .iter()
-            .find(|p| !pids_before.contains(p))
-            .copied()
-        {
-            return Some(pid);
-        }
-        if std::time::Instant::now() >= deadline {
-            return None;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
-    }
-}
+use platform::windows as client_platform;
 
-#[cfg(target_os = "macos")]
-async fn wait_for_new_roblox_pid(pids_before: &[u32], timeout: std::time::Duration) -> Option<u32> {
-    let deadline = std::time::Instant::now() + timeout;
-    loop {
-        let pids_after = platform::macos::get_roblox_pids();
-        if let Some(pid) = pids_after
-            .iter()
-            .find(|p| !pids_before.contains(p))
-            .copied()
-        {
-            return Some(pid);
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+pub(crate) fn record_account_launch(state: &AccountStore, user_id: i64) -> Result<String, String> {
+    let saved = state.modify(user_id, |account| {
+        account.last_use = chrono::Utc::now();
+        if account.browser_tracker_id.trim().is_empty() {
+            account.browser_tracker_id = client_platform::generate_browser_tracker_id();
         }
-        if std::time::Instant::now() >= deadline {
-            return None;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+    });
+    if let Err(error) = saved {
+        eprintln!("Warning: Failed to save last use for {}: {}", user_id, error);
     }
+    Ok(get_account(state, user_id)?.browser_tracker_id.trim().to_string())
 }
 
 #[derive(Debug, Clone, serde::Serialize, Default)]
@@ -964,4 +894,31 @@ fn current_botting_status() -> BottingStatusPayload {
 #[cfg(target_os = "windows")]
 fn emit_botting_status(app: &tauri::AppHandle) {
     let _ = app.emit("botting-status", current_botting_status());
+}
+
+#[cfg(all(test, any(target_os = "windows", target_os = "macos")))]
+mod record_launch_tests {
+    use super::*;
+
+    #[test]
+    fn launch_updates_last_use_and_keeps_the_tracker_id() {
+        crypto::init();
+        let path = std::env::temp_dir().join(format!("ram-record-launch-{}.json", now_ms()));
+        let store = AccountStore::new(path.clone());
+        let mut account =
+            data::accounts::Account::new("cookie".into(), "tester".into(), 42);
+        let old = chrono::Utc::now() - chrono::Duration::days(30);
+        account.last_use = old;
+        store.add(account).unwrap();
+
+        let first = record_account_launch(&store, 42).unwrap();
+        let saved = get_account(&store, 42).unwrap();
+        assert!(saved.last_use > old + chrono::Duration::days(29));
+        assert_eq!(saved.browser_tracker_id, first);
+        assert_eq!(saved.security_token, "cookie");
+        assert_eq!(record_account_launch(&store, 42).unwrap(), first);
+        assert!(record_account_launch(&store, 7).is_err());
+
+        let _ = std::fs::remove_file(path);
+    }
 }

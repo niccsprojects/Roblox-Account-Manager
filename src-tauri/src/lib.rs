@@ -6,6 +6,8 @@ mod data;
 #[cfg(feature = "nexus")]
 mod nexus;
 mod platform;
+#[cfg(any(feature = "nexus", feature = "webserver"))]
+mod request_origin;
 #[cfg(target_os = "windows")]
 mod webview_recovery;
 
@@ -32,6 +34,7 @@ include!("commands/account_api.rs");
 include!("commands/image_cache.rs");
 include!("commands/account_helpers.rs");
 include!("commands/launch_shared.rs");
+include!("commands/launch_slot.rs");
 include!("commands/botting.rs");
 include!("commands/generators.rs");
 include!("commands/launch.rs");
@@ -319,6 +322,7 @@ pub fn run() {
             check_for_updates_with_channels,
             download_selected_update,
             install_selected_update,
+            open_update_release_page,
             test_auth,
             validate_cookie,
             get_csrf_token,

@@ -29,59 +29,19 @@ async fn launch_roblox(
         .and_then(|a| a.fields.get("RobloxVersion").cloned())
         .filter(|v| !v.trim().is_empty());
 
-    let (mut resolved_base_path, resolved_version_id) =
-        windows::resolve_roblox_install_path(account_version_override.as_deref(), &settings, &versions)?;
+    let (mut resolved_base_path, resolved_version_id) = install_path_or_reinstall(
+        windows::resolve_roblox_install_path(account_version_override.as_deref(), &settings, &versions),
+        isolation_reinstalls_roblox(&settings),
+    )?;
     let isolation_will_wipe_install = settings
         .get_string("Isolation", "Mode")
         .eq_ignore_ascii_case("Full")
         && resolved_version_id.is_none();
-    let reinstall_roblox = isolation_will_wipe_install
-        && settings.get_string("Isolation", "ReinstallRoblox") != "false";
-
-    let pristine = if reinstall_roblox {
-        match windows::ensure_pristine_roblox(&app).await {
-            Ok(p) => Some(p),
-            Err(e) => {
-                let _ = app.emit(
-                    "isolation-progress",
-                    serde_json::json!({ "stage": "reinstall-failed", "message": e, "pathsCleaned": 0, "bytesFreed": 0, "finished": false }),
-                );
-                None
-            }
-        }
-    } else {
-        None
-    };
-
-    if let Some(report) = run_pre_launch_isolation(&app, &settings).await? {
-        let _ = app.emit("isolation-report", &report);
-        if windows::has_pending_fast_flags() {
-            tokio::spawn(apply_pending_fast_flags_when_ready(
-                std::time::Duration::from_secs(240),
-            ));
-        }
-    }
-
-    let mut reinstalled = false;
-    if let Some(p) = pristine {
-        match tauri::async_runtime::spawn_blocking(move || windows::swap_in_standard_roblox(&p)).await {
-            Ok(Ok(fresh)) => {
-                resolved_base_path = fresh;
-                reinstalled = true;
-            }
-            Ok(Err(e)) => {
-                let _ = app.emit(
-                    "isolation-progress",
-                    serde_json::json!({ "stage": "reinstall-failed", "message": e, "pathsCleaned": 0, "bytesFreed": 0, "finished": false }),
-                );
-            }
-            Err(e) => {
-                let _ = app.emit(
-                    "isolation-progress",
-                    serde_json::json!({ "stage": "reinstall-failed", "message": format!("Reinstall task panicked: {}", e), "pathsCleaned": 0, "bytesFreed": 0, "finished": false }),
-                );
-            }
-        }
+    let reinstall_roblox = isolation_will_wipe_install && isolation_reinstalls_roblox(&settings);
+    let fresh_path = isolate_and_reinstall_roblox(&app, &settings, reinstall_roblox).await?;
+    let reinstalled = fresh_path.is_some();
+    if let Some(fresh) = fresh_path {
+        resolved_base_path = fresh;
     }
 
     let slow_bootstrap = isolation_will_wipe_install && !reinstalled;
@@ -149,7 +109,6 @@ async fn launch_roblox(
         }
     }
 
-    let browser_tracker_id = get_or_create_browser_tracker_id(&state, user_id)?;
     let ticket = run_with_session_retry(state.inner(), user_id, |cookie| async move {
         api::auth::get_auth_ticket(&cookie).await
     })
@@ -160,7 +119,8 @@ async fn launch_roblox(
     })
     .await?;
 
-    let pids_before = windows::get_roblox_pids();
+    let browser_tracker_id = record_account_launch(&state, user_id)?;
+    let slot = LaunchSlot::acquire().await;
 
     let pid_wait_secs = if slow_bootstrap { 180 } else { 12 };
     let pending_id = tracker.add_pending_launch(
@@ -202,19 +162,22 @@ async fn launch_roblox(
         return Err(err);
     }
 
-    let detected_pid =
-        wait_for_new_roblox_pid(&pids_before, std::time::Duration::from_secs(pid_wait_secs)).await;
-    if detected_pid.is_none() && !slow_bootstrap {
-        tracker.clear_pending_launch(pending_id);
-    }
+    let detected_pid = slot
+        .wait_for_new_pid(std::time::Duration::from_secs(pid_wait_secs))
+        .await;
     if let Some(pid) = detected_pid {
-        tracker.clear_pending_launch(pending_id);
         tracker.track_with_version(
             user_id,
             pid,
             browser_tracker_id.clone(),
             resolved_version_id.clone(),
         );
+    }
+    let pids_before = slot.release();
+    if detected_pid.is_some() || !slow_bootstrap {
+        tracker.clear_pending_launch(pending_id);
+    }
+    if let Some(pid) = detected_pid {
         if let Some(version_id) = resolved_version_id.as_deref() {
             if let Some((channel, hash)) = version_id.split_once(':') {
                 versions.touch_launched(channel, hash);
@@ -352,7 +315,6 @@ async fn launch_roblox(
             }
         }
 
-        let browser_tracker_id = get_or_create_browser_tracker_id(&state, user_id)?;
         let ticket = run_with_session_retry(state.inner(), user_id, |cookie| async move {
             api::auth::get_auth_ticket(&cookie).await
         })
@@ -363,7 +325,8 @@ async fn launch_roblox(
         })
         .await?;
 
-        let pids_before = macos::get_roblox_pids();
+        let browser_tracker_id = record_account_launch(&state, user_id)?;
+        let slot = LaunchSlot::acquire().await;
 
         if use_old_join {
             macos::launch_old_join(
@@ -393,8 +356,9 @@ async fn launch_roblox(
             macos::launch_url(&url)?;
         }
 
-        if let Some(pid) =
-            wait_for_new_roblox_pid(&pids_before, std::time::Duration::from_secs(12)).await
+        if let Some(pid) = slot
+            .wait_for_new_pid(std::time::Duration::from_secs(12))
+            .await
         {
             tracker.track(user_id, pid, browser_tracker_id);
         }
@@ -455,56 +419,9 @@ async fn launch_multiple(
     let start_minimized = settings.get_bool("General", "StartRobloxMinimized");
     let mut last_launched_pid: Option<u32> = None;
 
-    let reinstall_roblox = settings
-        .get_string("Isolation", "Mode")
-        .eq_ignore_ascii_case("Full")
-        && settings.get_string("Isolation", "ReinstallRoblox") != "false";
-    let pristine = if reinstall_roblox {
-        match windows::ensure_pristine_roblox(&app).await {
-            Ok(p) => Some(p),
-            Err(e) => {
-                let _ = app.emit(
-                    "isolation-progress",
-                    serde_json::json!({ "stage": "reinstall-failed", "message": e, "pathsCleaned": 0, "bytesFreed": 0, "finished": false }),
-                );
-                None
-            }
-        }
-    } else {
-        None
-    };
-
-    if let Some(report) = run_pre_launch_isolation(&app, &settings).await? {
-        let _ = app.emit("isolation-report", &report);
-        if windows::has_pending_fast_flags() {
-            tokio::spawn(apply_pending_fast_flags_when_ready(
-                std::time::Duration::from_secs(240),
-            ));
-        }
-    }
-
-    let mut reinstalled = false;
-    let mut fresh_standard_path: Option<String> = None;
-    if let Some(p) = pristine {
-        match tauri::async_runtime::spawn_blocking(move || windows::swap_in_standard_roblox(&p)).await {
-            Ok(Ok(fresh)) => {
-                reinstalled = true;
-                fresh_standard_path = Some(fresh);
-            }
-            Ok(Err(e)) => {
-                let _ = app.emit(
-                    "isolation-progress",
-                    serde_json::json!({ "stage": "reinstall-failed", "message": e, "pathsCleaned": 0, "bytesFreed": 0, "finished": false }),
-                );
-            }
-            Err(e) => {
-                let _ = app.emit(
-                    "isolation-progress",
-                    serde_json::json!({ "stage": "reinstall-failed", "message": format!("Reinstall task panicked: {}", e), "pathsCleaned": 0, "bytesFreed": 0, "finished": false }),
-                );
-            }
-        }
-    }
+    let fresh_standard_path =
+        isolate_and_reinstall_roblox(&app, &settings, isolation_reinstalls_roblox(&settings)).await?;
+    let reinstalled = fresh_standard_path.is_some();
 
     let accounts = state.get_all()?;
 
@@ -634,7 +551,6 @@ async fn launch_multiple(
             tokio::time::sleep(std::time::Duration::from_millis(250)).await;
         }
 
-        let browser_tracker_id = get_or_create_browser_tracker_id(&state, uid)?;
         let ticket = match run_with_session_retry(state.inner(), uid, |cookie| async move {
             api::auth::get_auth_ticket(&cookie).await
         })
@@ -659,7 +575,8 @@ async fn launch_multiple(
             }
         };
 
-        let pids_before = windows::get_roblox_pids();
+        let browser_tracker_id = record_account_launch(&state, uid)?;
+        let slot = LaunchSlot::acquire().await;
 
         let acct_pid_wait_secs = if acct_slow_bootstrap { 180 } else { 12 };
         let acct_pending_id = tracker.add_pending_launch(
@@ -698,23 +615,24 @@ async fn launch_multiple(
         };
 
         if launch_result.is_err() {
+            drop(slot);
             tracker.clear_pending_launch(acct_pending_id);
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
             continue;
         }
 
-        let acct_detected_pid = wait_for_new_roblox_pid(
-            &pids_before,
-            std::time::Duration::from_secs(acct_pid_wait_secs),
-        )
-        .await;
-        if acct_detected_pid.is_none() && !acct_slow_bootstrap {
+        let acct_detected_pid = slot
+            .wait_for_new_pid(std::time::Duration::from_secs(acct_pid_wait_secs))
+            .await;
+        if let Some(pid) = acct_detected_pid {
+            tracker.track_with_version(uid, pid, browser_tracker_id, acct_version_id.clone());
+        }
+        let pids_before = slot.release();
+        if acct_detected_pid.is_some() || !acct_slow_bootstrap {
             tracker.clear_pending_launch(acct_pending_id);
         }
         if let Some(pid) = acct_detected_pid {
             last_launched_pid = Some(pid);
-            tracker.clear_pending_launch(acct_pending_id);
-            tracker.track_with_version(uid, pid, browser_tracker_id, acct_version_id.clone());
             if let Some(version_id) = acct_version_id.as_deref() {
                 if let Some((channel, hash)) = version_id.split_once(':') {
                     versions.touch_launched(channel, hash);
@@ -880,7 +798,6 @@ async fn launch_multiple(
                 tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             }
 
-            let browser_tracker_id = get_or_create_browser_tracker_id(&state, uid)?;
             let ticket = match run_with_session_retry(state.inner(), uid, |cookie| async move {
                 api::auth::get_auth_ticket(&cookie).await
             })
@@ -906,7 +823,8 @@ async fn launch_multiple(
                 }
             };
 
-            let pids_before = macos::get_roblox_pids();
+            let browser_tracker_id = record_account_launch(&state, uid)?;
+            let slot = LaunchSlot::acquire().await;
 
             let launch_result = if use_old_join {
                 macos::launch_old_join(
@@ -937,15 +855,18 @@ async fn launch_multiple(
             };
 
             if launch_result.is_err() {
+                drop(slot);
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 continue;
             }
 
-            if let Some(pid) =
-                wait_for_new_roblox_pid(&pids_before, std::time::Duration::from_secs(12)).await
+            if let Some(pid) = slot
+                .wait_for_new_pid(std::time::Duration::from_secs(12))
+                .await
             {
                 tracker.track(uid, pid, browser_tracker_id);
             }
+            drop(slot);
 
             if i < user_ids.len() - 1 {
                 if async_join {
