@@ -174,24 +174,6 @@ export function GeneralTab({ s }: { s: UseSettingsReturn }) {
         </div>
       </div>
 
-      <div className="px-1 py-3">
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800/70 bg-zinc-900/35 px-3 py-2">
-          <div className="min-w-0">
-            <div className="text-[13px] text-zinc-200">{t("First-Time Walkthrough")}</div>
-            <div className="mt-0.5 text-[11px] text-zinc-500">
-              {t("Replay the guided setup tour with launch and safety essentials")}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={store.openFirstRunWalkthroughFromSettings}
-            className="shrink-0 rounded-lg border border-zinc-700/70 bg-zinc-800 px-3 py-1.5 text-[12px] font-medium text-zinc-200 transition-colors hover:bg-zinc-700"
-          >
-            {t("Open Walkthrough")}
-          </button>
-        </div>
-      </div>
-
       <div className="flex items-center gap-3 py-2 px-1">
         <div className="min-w-0">
           <div className="text-[13px] text-zinc-300">{t("Restricted Screen Style")}</div>
@@ -273,12 +255,12 @@ export function GeneralTab({ s }: { s: UseSettingsReturn }) {
 
       <div className="flex items-center gap-3 py-2 px-1">
         <div className="min-w-0">
-          <div className="text-[13px] text-zinc-300">{t("Account browser engine")}</div>
+          <div className="text-[13px] text-zinc-300">{t("Browser for logins and accounts")}</div>
           <div className="mt-0.5 text-[11px] text-zinc-500">
-            {t("The installed browser runs with a separate temporary profile. RAM never reads your own browser data")}
+            {t("Your installed browser runs with a separate profile. RAM never reads your own browser data")}
             {installedBrowsers?.length === 0 && (
               <div className="mt-0.5 text-amber-400/80">
-                {t("No Chrome, Edge or Brave installation found, the bundled browser is used")}
+                {t("No Chrome, Edge, Brave or Helium installation found, the bundled browser is used")}
               </div>
             )}
           </div>
@@ -392,6 +374,12 @@ export function GeneralTab({ s }: { s: UseSettingsReturn }) {
         onChange={(v) => s.setBool("General", "EnableMultiRbx", v)}
         label={<>Multi Roblox<WarningBadge>use at own risk</WarningBadge></>}
         description="Allow multiple Roblox instances to run simultaneously"
+      />
+      <Toggle
+        checked={s.getBool("General", "AutoCloseRobloxForMultiRbx")}
+        onChange={(v) => s.setBool("General", "AutoCloseRobloxForMultiRbx", v)}
+        label="Close running Roblox when it blocks Multi Roblox"
+        description="If an open Roblox window keeps Multi Roblox from starting, close it and continue the launch"
       />
       <Toggle
         checked={s.getBool("General", "BottingEnabled")}

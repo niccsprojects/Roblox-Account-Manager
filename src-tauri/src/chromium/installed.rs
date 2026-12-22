@@ -56,12 +56,30 @@ fn locate(_exe: &str, _app: &str) -> Option<PathBuf> {
     None
 }
 
+#[cfg(target_os = "windows")]
+fn locate_helium() -> Option<PathBuf> {
+    let path = PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
+        .join("imput")
+        .join("Helium")
+        .join("Application")
+        .join("chrome.exe");
+    path.is_file().then_some(path)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn locate_helium() -> Option<PathBuf> {
+    locate("", "Helium")
+}
+
 pub fn find_installed_browsers() -> Vec<InstalledBrowser> {
+    let helium = locate_helium();
     BROWSERS
         .iter()
         .filter_map(|&(id, exe, name, app)| {
             locate(exe, app).map(|path| InstalledBrowser { id, name, path })
         })
+        .filter(|b| helium.as_ref() != Some(&b.path))
+        .chain(helium.clone().map(|path| InstalledBrowser { id: "helium", name: "Helium", path }))
         .collect()
 }
 
