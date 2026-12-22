@@ -89,8 +89,13 @@ pub fn read_or_restore(path: &Path) -> std::io::Result<Vec<u8>> {
     Ok(backup)
 }
 
-pub fn remove_backup(path: &Path) {
-    let _ = fs::remove_file(backup_path(path));
+pub fn remove_backup(path: &Path) -> Result<(), String> {
+    match fs::remove_file(backup_path(path)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(format!("Failed to remove the old backup: {}", e))
+        }
+        _ => Ok(()),
+    }
 }
 
 #[cfg(test)]
@@ -115,7 +120,7 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), b"two");
         assert_eq!(fs::read(backup_path(&path)).unwrap(), b"one");
         assert!(!with_suffix(&path, ".tmp").exists());
-        remove_backup(&path);
+        remove_backup(&path).unwrap();
         let _ = fs::remove_file(&path);
     }
 
@@ -127,7 +132,7 @@ mod tests {
         fs::write(&path, b"").unwrap();
         assert_eq!(read_or_restore(&path).unwrap(), b"one");
         assert_eq!(fs::read(&path).unwrap(), b"one");
-        remove_backup(&path);
+        remove_backup(&path).unwrap();
         let _ = fs::remove_file(&path);
     }
 }

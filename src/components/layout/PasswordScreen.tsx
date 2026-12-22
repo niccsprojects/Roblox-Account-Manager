@@ -694,7 +694,7 @@ export function PasswordScreen() {
     const offer = await invoke<{ accounts: number; savedAt: string } | null>("vault_backup_offer", {
       password: withPassword,
     }).catch(() => null);
-    setBackup(offer && { ...offer, password: withPassword });
+    if (offer) setBackup({ ...offer, password: withPassword });
   };
 
   useEffect(() => {
@@ -749,7 +749,7 @@ export function PasswordScreen() {
           {backup && (
             <div className="mb-4 rounded-lg border theme-border px-4 py-3 text-xs text-[var(--panel-fg)] animate-fade-in">
               <p className="leading-relaxed">
-                {t("The account file looks damaged. A backup with {{count}} accounts from {{date}} can be restored, the current file is kept next to it", {
+                {t("The account file could not be opened. A backup with {{count}} accounts from {{date}} can be restored, the current file is kept next to it", {
                   count: backup.accounts,
                   date: new Date(backup.savedAt).toLocaleString(),
                 })}

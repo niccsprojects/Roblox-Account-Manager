@@ -112,11 +112,21 @@ pub fn store_master_key(
     Ok(())
 }
 
+pub fn ensure_key_backup(key_path: &Path) {
+    let backup = atomic_file::backup_path(key_path);
+    if backup.exists() {
+        return;
+    }
+    if let Ok(data) = fs::read(key_path) {
+        let _ = atomic_file::write_without_backup(&backup, &data);
+    }
+}
+
 pub fn remove_key_file(key_path: &Path) {
     if key_path.exists() {
         let _ = fs::remove_file(key_path);
     }
-    atomic_file::remove_backup(key_path);
+    let _ = atomic_file::remove_backup(key_path);
 }
 
 #[cfg(target_os = "windows")]
