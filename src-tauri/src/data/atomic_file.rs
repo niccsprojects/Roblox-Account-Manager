@@ -46,7 +46,14 @@ pub fn replace(src: &Path, dst: &Path) -> Result<(), String> {
 
 #[cfg(not(target_os = "windows"))]
 pub fn replace(src: &Path, dst: &Path) -> Result<(), String> {
-    fs::rename(src, dst).map_err(|e| format!("Failed to replace {}: {}", dst.display(), e))
+    if let Ok(current) = fs::metadata(dst) {
+        let _ = fs::set_permissions(src, current.permissions());
+    }
+    fs::rename(src, dst).map_err(|e| format!("Failed to replace {}: {}", dst.display(), e))?;
+    if let Some(folder) = dst.parent() {
+        let _ = File::open(folder).and_then(|dir| dir.sync_all());
+    }
+    Ok(())
 }
 
 pub fn write_without_backup(path: &Path, bytes: &[u8]) -> Result<(), String> {

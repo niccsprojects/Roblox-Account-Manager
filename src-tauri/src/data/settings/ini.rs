@@ -182,7 +182,7 @@ impl IniFile {
                     output.push_str(&format!("{} {}\n", self.comment_char, comment));
                 }
 
-                let value = prop.value.replace('\r', "").replace('\n', LINE_BREAK);
+                let value = prop.value.replace("\r\n", "\n").replace('\n', LINE_BREAK);
                 if self.write_spacing {
                     output.push_str(&format!("{} = {}\n", prop.name, value));
                 } else {
