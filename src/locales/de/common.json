@@ -745,6 +745,8 @@
   "Hints Windows to favor efficiency over burst performance": "Signalisiert Windows, Effizienz gegenüber kurzer Spitzenleistung zu bevorzugen",
   "Reduces timer-resolution pressure for background Roblox clients": "Reduziert den Timer-Auflösungsdruck für Roblox-Clients im Hintergrund",
   "Caps this Roblox process with a per-process Windows job object": "Begrenzt diesen Roblox-Prozess mit einem Windows-Jobobjekt pro Prozess",
+  "Enable Web Server": "Webserver aktivieren",
+  "Memory & Window": "Speicher & Fenster",
   "Caps the per-process memory budget with a Windows job object": "Begrenzt das Speicherbudget pro Prozess mit einem Windows-Jobobjekt",
   "Optimization warning for PID {{pid}}: {{message}}": "Optimierungswarnung für PID {{pid}}: {{message}}",
   "Optimization warning: {{message}}": "Optimierungswarnung: {{message}}",
