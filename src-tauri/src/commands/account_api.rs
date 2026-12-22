@@ -53,11 +53,15 @@ fn mark_refresh_attempt(
 }
 
 fn persist_cookie_update(state: &AccountStore, user_id: i64, new_cookie: &str) -> Result<(), String> {
-    state.modify(user_id, |account| {
+    let saved = state.modify(user_id, |account| {
         account.security_token = new_cookie.to_string();
         account.valid = true;
     })?;
-    Ok(())
+    if saved {
+        Ok(())
+    } else {
+        Err("Account not found".into())
+    }
 }
 
 async fn refresh_account_session(state: &AccountStore, user_id: i64) -> Result<String, String> {

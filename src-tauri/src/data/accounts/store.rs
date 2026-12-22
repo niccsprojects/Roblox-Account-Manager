@@ -4,8 +4,7 @@ pub struct AccountStore {
     master_key: Mutex<Option<Vec<u8>>>,
     user_locked: Mutex<bool>,
     loaded: Mutex<bool>,
-    #[cfg(target_os = "windows")]
-    key_creation: Mutex<()>,
+    saving: Mutex<()>,
     file_path: PathBuf,
 }
 
@@ -35,8 +34,7 @@ impl AccountStore {
             master_key: Mutex::new(None),
             user_locked: Mutex::new(false),
             loaded: Mutex::new(false),
-            #[cfg(target_os = "windows")]
-            key_creation: Mutex::new(()),
+            saving: Mutex::new(()),
             file_path,
         }
     }
@@ -216,7 +214,7 @@ impl AccountStore {
         &self,
         password: Option<&str>,
         recovery_hashes: &[Vec<u8>],
-    ) -> Option<(Vec<u8>, VaultBackup)> {
+    ) -> Option<(Vec<u8>, Vec<u8>, VaultBackup)> {
         let path = atomic_file::backup_path(&self.file_path);
         let data = fs::read(&path).ok().filter(|data| crypto::is_encrypted(data))?;
         let hashes = match password {
@@ -233,10 +231,12 @@ impl AccountStore {
                     .collect()
             }
         };
-        let content = hashes.iter().find_map(|hash| crypto::decrypt(&data, hash).ok())?;
+        let (content, hash) = hashes
+            .into_iter()
+            .find_map(|hash| Some((crypto::decrypt(&data, &hash).ok()?, hash)))?;
         let accounts = Self::parse_accounts_json(&content).ok()?.len();
         let saved_at: DateTime<Utc> = fs::metadata(&path).and_then(|m| m.modified()).ok()?.into();
-        Some((data, VaultBackup { accounts, saved_at }))
+        Some((data, hash, VaultBackup { accounts, saved_at }))
     }
 
     pub fn backup_offer(
@@ -249,7 +249,7 @@ impl AccountStore {
         }
         Ok(self
             .open_backup(password, recovery_hashes)
-            .map(|(_, offer)| offer))
+            .map(|(_, _, offer)| offer))
     }
 
     pub fn restore_backup(
@@ -260,10 +260,16 @@ impl AccountStore {
         if *self.loaded.lock().map_err(|e| e.to_string())? {
             return Err("The account file is already open".into());
         }
-        let (data, _) = self
+        let (data, hash, _) = self
             .open_backup(password, recovery_hashes)
             .ok_or("The backup could not be opened")?;
-        fs::copy(&self.file_path, self.replaced_path())
+        let mut current = fs::read(&self.file_path)
+            .map_err(|e| format!("Failed to read the current account file: {}", e))?;
+        if !current.is_empty() && !crypto::is_encrypted(&current) {
+            current = crypto::encrypt(&String::from_utf8_lossy(&current), &hash)
+                .map_err(|e| format!("Failed to protect the current account file: {}", e))?;
+        }
+        atomic_file::write_without_backup(&self.replaced_path(), &current)
             .map_err(|e| format!("Failed to keep the current account file: {}", e))?;
         atomic_file::write_without_backup(&self.file_path, &data)?;
         match password {
@@ -451,6 +457,7 @@ impl AccountStore {
     }
 
     pub fn save(&self) -> Result<(), String> {
+        let _saving = self.saving.lock().map_err(|e| e.to_string())?;
         let replaces_encrypted_file =
             fs::read(&self.file_path).is_ok_and(|data| crypto::is_encrypted(&data));
         self.save_with(if replaces_encrypted_file {
@@ -498,6 +505,7 @@ impl AccountStore {
                 return Err("Password must be at least 8 characters".to_string());
             }
         }
+        let _saving = self.saving.lock().map_err(|e| e.to_string())?;
         self.ensure_unlocked()?;
 
         let previous_hash = self.password_hash.lock().map_err(|e| e.to_string())?.clone();
@@ -546,7 +554,6 @@ impl AccountStore {
 
     #[cfg(target_os = "windows")]
     fn ensure_default_key(&self) -> Result<(), String> {
-        let _creating = self.key_creation.lock().map_err(|e| e.to_string())?;
         if self.password_hash.lock().map_err(|e| e.to_string())?.is_some() {
             return Ok(());
         }
@@ -1289,5 +1296,45 @@ mod tests {
         assert!(kept);
         cleanup(&foreign);
         cleanup(&reopened);
+    }
+
+    #[test]
+    fn a_damaged_plain_file_is_kept_encrypted() {
+        let store = two_saves("plain-kept", None);
+        fs::write(&store.file_path, b"[{\"SecurityToken\":\"secret-cookie\"").unwrap();
+        let reopened = AccountStore::new(store.file_path.clone());
+        assert_eq!(reopened.needs_password(&[]), Ok(true));
+        reopened.restore_backup(None, &[]).unwrap();
+        let stem = store.file_path.file_stem().unwrap().to_string_lossy().into_owned();
+        let kept: Vec<_> = fs::read_dir(std::env::temp_dir())
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(&format!("{stem}.replaced-")))
+            .collect();
+        assert_eq!(kept.len(), 1);
+        assert!(crypto::is_encrypted(&fs::read(kept[0].path()).unwrap()));
+        cleanup(&reopened);
+    }
+
+    #[test]
+    fn a_save_during_a_password_change_leaves_no_old_copy() {
+        let store = two_saves("password-race", None);
+        let backup = atomic_file::backup_path(&store.file_path);
+        assert!(backup.exists());
+        std::thread::scope(|scope| {
+            let accounts = store.accounts.lock().unwrap();
+            let save = scope.spawn(|| store.save());
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            let change = scope.spawn(|| store.set_password(Some("password123")));
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            drop(accounts);
+            save.join().unwrap().unwrap();
+            change.join().unwrap().unwrap();
+        });
+        if backup.exists() {
+            let copy = fs::read(&backup).unwrap();
+            assert!(crypto::decrypt(&copy, &crypto::hash_password("password123")).is_ok());
+        }
+        cleanup(&store);
     }
 }
