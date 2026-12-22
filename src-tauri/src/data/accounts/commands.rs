@@ -41,7 +41,7 @@ pub fn update_account(
     state: tauri::State<'_, AccountStore>,
     account: Account,
 ) -> Result<bool, String> {
-    state.update(account)
+    state.update_details(account)
 }
 
 #[tauri::command]

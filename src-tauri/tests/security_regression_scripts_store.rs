@@ -1,3 +1,8 @@
+mod data {
+    #[path = "../../src/data/atomic_file.rs"]
+    pub mod atomic_file;
+}
+
 #[path = "../src/data/scripts.rs"]
 mod scripts;
 

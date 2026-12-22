@@ -314,11 +314,9 @@ fn save_browser_tracker_id(
     user_id: i64,
     browser_tracker_id: &str,
 ) -> Result<(), String> {
-    let accounts = state.get_all()?;
-    if let Some(mut account) = accounts.into_iter().find(|a| a.user_id == user_id) {
+    state.modify(user_id, |account| {
         account.browser_tracker_id = browser_tracker_id.to_string();
-        state.update(account)?;
-    }
+    })?;
     Ok(())
 }
 
