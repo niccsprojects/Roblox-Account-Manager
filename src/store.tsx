@@ -324,8 +324,9 @@ export interface StoreValue {
   setError: (e: string | null) => void;
   needsPassword: boolean;
   unlocking: boolean;
-  unlock: (password: string) => Promise<void>;
+  unlock: (password: string) => Promise<boolean>;
   retryAutoUnlock: () => Promise<boolean>;
+  restoreVaultBackup: (password: string | null) => Promise<void>;
   encryptionSetupOpen: boolean;
   encryptionSetupMode: "firstRun" | "settings";
   accountsEncrypted: boolean | null;
@@ -1888,11 +1889,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     refreshEncryptionState,
   ]);
 
-  async function unlock(password: string) {
+  async function unlock(password: string): Promise<boolean> {
     setUnlocking(true);
     setError(null);
     try {
       await invoke("unlock_accounts", { password });
+      setNeedsPassword(false);
+      await loadAccounts();
+      await refreshEncryptionState();
+      return true;
+    } catch (e) {
+      setError(String(e));
+      return false;
+    } finally {
+      setUnlocking(false);
+    }
+  }
+
+  async function restoreVaultBackup(password: string | null) {
+    setUnlocking(true);
+    setError(null);
+    try {
+      await invoke("restore_vault_backup", { password });
       setNeedsPassword(false);
       await loadAccounts();
       await refreshEncryptionState();
@@ -2655,6 +2673,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     unlocking,
     unlock,
     retryAutoUnlock,
+    restoreVaultBackup,
     encryptionSetupOpen,
     encryptionSetupMode,
     accountsEncrypted,

@@ -183,6 +183,8 @@
   "Password": "Password",
   "Restricted Access": "Restricted Access",
   "Enter your password to continue": "Enter your password to continue",
+  "The account file looks damaged. A backup with {{count}} accounts from {{date}} can be restored, the current file is kept next to it": "The account file looks damaged. A backup with {{count}} accounts from {{date}} can be restored, the current file is kept next to it",
+  "Restore backup": "Restore backup",
   "Try automatic unlock again": "Try automatic unlock again",
   "Automatic unlock is still not possible": "Automatic unlock is still not possible",
   "Never set a password? Your device identity may have changed, for example after MachineGuid spoofing. Restore your device identity in the Isolation settings, then retry the automatic unlock": "Never set a password? Your device identity may have changed, for example after MachineGuid spoofing. Restore your device identity in the Isolation settings, then retry the automatic unlock",

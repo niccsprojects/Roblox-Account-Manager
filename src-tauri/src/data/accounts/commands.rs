@@ -66,6 +66,30 @@ pub fn needs_password(
 }
 
 #[tauri::command]
+pub fn vault_backup_offer(
+    state: tauri::State<'_, AccountStore>,
+    settings: tauri::State<'_, SettingsStore>,
+    password: Option<String>,
+) -> Result<Option<VaultBackup>, String> {
+    state.backup_offer(
+        password.as_deref(),
+        &crate::data::vault_recovery_candidates(&settings),
+    )
+}
+
+#[tauri::command]
+pub fn restore_vault_backup(
+    state: tauri::State<'_, AccountStore>,
+    settings: tauri::State<'_, SettingsStore>,
+    password: Option<String>,
+) -> Result<(), String> {
+    state.restore_backup(
+        password.as_deref(),
+        &crate::data::vault_recovery_candidates(&settings),
+    )
+}
+
+#[tauri::command]
 pub fn set_encryption_password(
     state: tauri::State<'_, AccountStore>,
     password: Option<String>,

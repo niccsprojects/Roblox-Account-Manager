@@ -104,7 +104,11 @@ pub fn store_master_key(
 
     let json = serde_json::to_string(&file)
         .map_err(|e| format!("Failed to serialize key file: {}", e))?;
-    atomic_file::write(key_path, json.as_bytes()).map_err(|e| format!("Failed to write key file: {}", e))?;
+    atomic_file::write_without_backup(key_path, json.as_bytes())
+        .map_err(|e| format!("Failed to write key file: {}", e))?;
+    if let Err(e) = atomic_file::write_without_backup(&atomic_file::backup_path(key_path), json.as_bytes()) {
+        eprintln!("Could not back up the key file: {}", e);
+    }
     Ok(())
 }
 
