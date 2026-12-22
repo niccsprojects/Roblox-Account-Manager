@@ -113,7 +113,7 @@ The Windows message that a `RobloxPlayerBeta.exe` shortcut target was moved only
 **A:** It depends on how you run it:
 
 - **Setup and MSI:** `%LOCALAPPDATA%\Roblox Account Manager`. Paste that into the address bar of File Explorer to open it
-- **Portable version:** the folder the exe is in, so you can take it with you
+- **Portable version:** the folder the exe is in, so you can take it with you. Don't put it into the folder of an installed RAM, or both use the same account list
 
 If an older version kept your data in another install folder, RAM copies it over on the first start and leaves the files there. If both folders have an account list, the newer one is used and the other one is kept in a folder called `Before move` with the date. Every Windows user has their own list.
 

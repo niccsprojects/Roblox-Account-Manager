@@ -1900,7 +1900,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const oldCopies = await invoke<string[]>("set_encryption_password", {
           password: password ?? "",
         });
-        for (const folder of oldCopies) {
+        if (oldCopies.length > 0) {
+          const folder = oldCopies.join(", ");
           setModal({
             title: tr("Old account file"),
             content: tr("An older copy of your accounts in {{folder}} still opens without your password and could not be removed. Delete AccountData.json, AccountData.json.bak and AccountData.key there as administrator.", { folder }),

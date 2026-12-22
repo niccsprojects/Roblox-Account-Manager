@@ -140,7 +140,10 @@ fn copy_checked(from: &Path, to: &Path) -> std::io::Result<()> {
     }
     let content = fs::read(from)?;
     fs::write(to, &content)?;
-    File::options().write(true).open(to)?.sync_all()?;
+    let copy = File::options().write(true).open(to)?;
+    copy.set_modified(fs::metadata(from)?.modified()?)?;
+    copy.sync_all()?;
+    drop(copy);
     if fs::read(to)? != content {
         return Err(std::io::Error::other(format!(
             "{} was not copied correctly",
@@ -180,11 +183,20 @@ fn copy_to_staging(entries: &[PathBuf], user: &Path) -> std::io::Result<PathBuf>
 
 fn move_data(program: &Path, user: &Path) -> std::io::Result<()> {
     fs::create_dir_all(user)?;
-    if fs::canonicalize(program)? == fs::canonicalize(user)? {
+    let setting_aside = user.join("moving-old");
+    let same_folder = fs::canonicalize(program)? == fs::canonicalize(user)?;
+    if same_folder && !setting_aside.exists() {
         return Ok(());
     }
     let lock = File::create(user.join("RAMDataMove.lock"))?;
     lock.lock()?;
+    if setting_aside.exists() {
+        move_into(&data_entries(&setting_aside)?, user)?;
+        fs::remove_dir(&setting_aside)?;
+    }
+    if same_folder {
+        return Ok(());
+    }
 
     let found = data_entries(program)?;
     if found.is_empty() {
@@ -197,9 +209,9 @@ fn move_data(program: &Path, user: &Path) -> std::io::Result<()> {
     }
 
     let existing = data_entries(user)?;
-    let setting_aside = user.join("moving-old");
-    let same_accounts = fingerprint == vault_fingerprint(user)?;
-    let program_is_newer = match (accounts_saved_at(program), accounts_saved_at(user)) {
+    let user_saved_at = accounts_saved_at(user).filter(|_| user.join(ACCOUNT_FILE).exists());
+    let same_accounts = user_saved_at.is_some() && fingerprint == vault_fingerprint(user)?;
+    let program_is_newer = match (accounts_saved_at(program), user_saved_at) {
         (Some(_), Some(_)) if same_accounts => false,
         (Some(program), Some(user)) => program > user,
         (Some(_), None) => true,
@@ -208,8 +220,8 @@ fn move_data(program: &Path, user: &Path) -> std::io::Result<()> {
     };
     if program_is_newer {
         let staging = copy_to_staging(&found, user)?;
-        if !existing.is_empty() || setting_aside.exists() {
-            fs::create_dir_all(&setting_aside)?;
+        if !existing.is_empty() {
+            fs::create_dir(&setting_aside)?;
             move_into(&existing, &setting_aside)?;
             fs::rename(&setting_aside, kept_dir(user))?;
         }
@@ -224,14 +236,23 @@ fn move_data(program: &Path, user: &Path) -> std::io::Result<()> {
 fn remove_seen_vaults(user: &Path) -> Vec<PathBuf> {
     let mut left = Vec::new();
     for (fingerprint, program) in seen_folders(user) {
-        if !vault_fingerprint(&program).is_ok_and(|current| current == fingerprint) {
-            continue;
+        match vault_fingerprint(&program) {
+            Ok(current) if current == fingerprint => {}
+            Ok(_) => continue,
+            Err(_) => {
+                left.push(program);
+                continue;
+            }
         }
-        let failed = VAULT_FILES
-            .iter()
-            .map(|name| program.join(name))
-            .filter(|path| path.exists())
-            .any(|path| fs::remove_file(path).is_err());
+        let mut failed = false;
+        for path in VAULT_FILES.map(|name| program.join(name)) {
+            failed |= path.exists() && fs::remove_file(path).is_err();
+        }
+        if let Ok(remaining) = vault_fingerprint(&program) {
+            if let Err(e) = remember_folder(user, &program, remaining) {
+                eprintln!("Could not remember {}: {}", program.display(), e);
+            }
+        }
         if failed {
             left.push(program);
         }
@@ -355,7 +376,6 @@ mod tests {
         let dirs = Dirs::new("downgrade");
         save_accounts(&dirs.program(), "first", 9000);
         move_data(&dirs.program(), &dirs.user()).unwrap();
-        save_accounts(&dirs.user(), "first", 5000);
         save_accounts(&dirs.program(), "added after going back", 10);
         assert!(remove_seen_vaults(&dirs.user()).is_empty());
         assert!(dirs.program().join(ACCOUNT_FILE).exists());
@@ -370,7 +390,6 @@ mod tests {
         let second = dirs.0.join("second install");
         save_accounts(&dirs.program(), "first install", 9000);
         move_data(&dirs.program(), &dirs.user()).unwrap();
-        save_accounts(&dirs.user(), "first install", 5000);
         save_accounts(&second, "second install", 10);
         move_data(&second, &dirs.user()).unwrap();
         assert_eq!(dirs.read(ACCOUNT_FILE), "second install");
@@ -389,6 +408,51 @@ mod tests {
         fs::write(dirs.user().join("RAMSettings.ini"), "old").unwrap();
         move_data(&dirs.program(), &dirs.user()).unwrap();
         assert_eq!(dirs.read(BACKUP_FILE), "good");
+    }
+
+    #[test]
+    fn a_move_that_stopped_before_the_list_is_repeated() {
+        for list in ["accounts", ""] {
+            let dirs = Dirs::new(&format!("stopped-{}", list.len()));
+            save_accounts(&dirs.program(), list, 10);
+            fs::write(dirs.program().join(BACKUP_FILE), "backup").unwrap();
+            fs::create_dir_all(dirs.user()).unwrap();
+            fs::write(dirs.user().join(BACKUP_FILE), "backup").unwrap();
+            move_data(&dirs.program(), &dirs.user()).unwrap();
+            assert!(dirs.user().join(ACCOUNT_FILE).exists());
+            assert_eq!((dirs.read(ACCOUNT_FILE), dirs.read(BACKUP_FILE)), (list.into(), "backup".into()));
+        }
+    }
+
+    #[test]
+    fn a_list_copied_today_does_not_beat_one_used_yesterday() {
+        let dirs = Dirs::new("dates");
+        let second = dirs.0.join("second install");
+        save_accounts(&dirs.program(), "last used in may", 90_000_000);
+        save_accounts(&second, "used yesterday", 86_400);
+        move_data(&dirs.program(), &dirs.user()).unwrap();
+        move_data(&second, &dirs.user()).unwrap();
+        assert_eq!(dirs.read(ACCOUNT_FILE), "used yesterday");
+        move_data(&dirs.program(), &dirs.user()).unwrap();
+        assert_eq!(dirs.read(ACCOUNT_FILE), "used yesterday");
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_copy_that_could_not_be_removed_is_reported_until_it_is_gone() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let dirs = Dirs::new("locked");
+        save_accounts(&dirs.program(), "accounts", 10);
+        let backup = dirs.program().join(BACKUP_FILE);
+        fs::write(&backup, "backup").unwrap();
+        move_data(&dirs.program(), &dirs.user()).unwrap();
+        let in_use = File::options().read(true).share_mode(1).open(&backup).unwrap();
+        assert_eq!(remove_seen_vaults(&dirs.user()), [dirs.program()]);
+        assert_eq!(remove_seen_vaults(&dirs.user()), [dirs.program()]);
+        drop(in_use);
+        assert!(remove_seen_vaults(&dirs.user()).is_empty());
+        assert!(!backup.exists());
     }
 
     #[test]
