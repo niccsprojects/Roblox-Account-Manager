@@ -22,7 +22,7 @@ export interface MenuItem {
 }
 
 export const menuPanelClass =
-  "theme-modal-scope theme-panel theme-border bg-zinc-900/95 backdrop-blur-xl border border-zinc-700/50 rounded-xl shadow-2xl outline-none";
+  "theme-modal-scope theme-panel theme-border bg-zinc-900/95 backdrop-blur-xl border border-zinc-700/50 rounded-xl shadow-2xl outline-none max-h-(--available-height) overflow-y-auto";
 
 const focusRing =
   "outline-none focus-visible:outline-1 focus-visible:outline-solid focus-visible:outline-[var(--accent-color)] focus-visible:-outline-offset-1";
@@ -130,7 +130,7 @@ export function ContextMenuPopup({
 
   return (
     <Menu controller={controller} modal={false}>
-      <MenuContent side="bottom" align="start" sideOffset={0} collisionPadding={8} className={`${menuPanelClass} ${className}`}>
+      <MenuContent side="right" align="start" sideOffset={0} collisionPadding={8} className={`${menuPanelClass} ${className}`}>
         {children}
       </MenuContent>
     </Menu>

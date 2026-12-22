@@ -506,7 +506,7 @@ export function BottingDialog({ open, onClose }: BottingDialogProps) {
         </>
       }
       align="start"
-      panelClassName="rounded-lg border theme-border theme-panel shadow-2xl overflow-hidden outline-none"
+      panelClassName="rounded-lg border theme-border theme-panel shadow-2xl max-h-[min(20rem,var(--available-height))] overflow-y-auto outline-none"
       className="w-(--anchor-width)"
     >
       <MenuEntry

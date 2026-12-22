@@ -24,6 +24,11 @@ type DragSelectRect = { left: number; top: number; width: number; height: number
 type Container = { key: string; userIds: number[] };
 
 export function AccountList() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => tick((n) => n + 1), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const t = useTr();
   const store = useStore();
   const listRef = useRef<HTMLDivElement>(null);

@@ -42,10 +42,12 @@ export function AnchoredPopover({
     <Popover
       controller={controller}
       onOpenChange={(next, details) => {
-        const target = details.event?.target;
-        if (!next && details.reason === "outside-press" && target instanceof Node && anchorRef.current?.contains(target)) {
-          details.cancel();
-        }
+        if (next || details.reason === "escape-key") return;
+        const event = details.event as FocusEvent | undefined;
+        const onAnchor = [event?.target, event?.relatedTarget].some(
+          (target) => target instanceof Node && anchorRef.current?.contains(target)
+        );
+        if (onAnchor) details.cancel();
       }}
     >
       <PopoverContent side={side} align={align} sideOffset={sideOffset} collisionPadding={10} className={className}>

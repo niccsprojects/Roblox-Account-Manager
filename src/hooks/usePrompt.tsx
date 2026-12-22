@@ -173,7 +173,10 @@ export function PromptProvider({ children }: { children: ReactNode }) {
 
       <AlertDialog controller={ask.controller}>
         <AlertDialogBackdrop className={backdropClass} />
-        <AlertDialogContent<ConfirmPayload> className={panelClass}>
+        <AlertDialogContent<ConfirmPayload>
+          className={panelClass}
+          initialFocus={() => document.querySelector<HTMLElement>("[data-confirm-default]")}
+        >
           {({ payload }) =>
             payload && (
               <>
@@ -182,8 +185,12 @@ export function PromptProvider({ children }: { children: ReactNode }) {
                   {payload.optOut && <OptOut key={payload.id} box={payload.optOut} />}
                 </div>
                 <div className="flex items-center justify-end gap-2 px-4 pb-3.5 pt-1">
-                  <AlertDialogClose className={cancelClass}>{t(payload.cancelLabel)}</AlertDialogClose>
-                  <AlertDialogClose value="confirm" className={primaryClass(payload.destructive)}>
+                  <AlertDialogClose className={cancelClass} data-confirm-default={payload.destructive || undefined}>{t(payload.cancelLabel)}</AlertDialogClose>
+                  <AlertDialogClose
+                    value="confirm"
+                    className={primaryClass(payload.destructive)}
+                    data-confirm-default={!payload.destructive || undefined}
+                  >
                     {t(payload.confirmLabel)}
                   </AlertDialogClose>
                 </div>

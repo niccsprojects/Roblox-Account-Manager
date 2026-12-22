@@ -128,6 +128,7 @@ const SCRIPT_INVOKE_COMMANDS = [
   "stop_generator",
   "get_generator_status",
   "generator_test_key",
+  "generator_test_keys",
   "start_web_server",
   "stop_web_server",
   "start_nexus_server",
@@ -3785,7 +3786,7 @@ function ScriptUiRenderer({
         if (element.type === "select") {
           const value = String(element.value || "");
           return (
-            <label key={element.id} className="block text-[11px] text-zinc-400">
+            <div key={element.id} className="block text-[11px] text-zinc-400">
               {element.label || element.id}
               <span className="mt-1 block" style={widthStyle}>
                 <Select
@@ -3802,7 +3803,7 @@ function ScriptUiRenderer({
                   }}
                 />
               </span>
-            </label>
+            </div>
           );
         }
 

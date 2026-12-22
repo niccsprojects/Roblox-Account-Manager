@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type InputEvent } from "react";
 import {
   NumberInput,
   NumberInputControl,
@@ -15,6 +15,13 @@ function stepPrecision(step: number): number {
   }
   const dot = text.indexOf(".");
   return dot >= 0 ? text.length - dot - 1 : 0;
+}
+
+function typeDecimalPoint(e: InputEvent<HTMLInputElement>) {
+  const data = (e.nativeEvent as globalThis.InputEvent).data;
+  if (!data?.includes(",")) return;
+  e.preventDefault();
+  document.execCommand("insertText", false, data.replace(/,/g, "."));
 }
 
 const stepButtonClass =
@@ -72,7 +79,7 @@ export function NumericInput({
       }}
     >
       <NumberInputGroup className={containerClassName || "relative w-full"}>
-        <NumberInputControl className={className} />
+        <NumberInputControl className={className} onBeforeInput={typeDecimalPoint} />
         {showStepper ? (
           <div className="absolute inset-y-1 right-1 flex w-7 flex-col overflow-hidden rounded-md border theme-border bg-[linear-gradient(180deg,rgba(255,255,255,0.12),rgba(255,255,255,0.03))]">
             <NumberInputIncrement aria-label={incrementLabel} className={`${stepButtonClass} border-b theme-border`}>

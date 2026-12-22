@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { X, Download, Trash2, FolderOpen, Star, StarOff, Pencil, RefreshCw } from "lucide-react";
 import { useTr } from "../../i18n/text";
+import { useConfirm } from "../../hooks/usePrompt";
 import { useStore } from "../../store";
 import { Modal, ModalTitle } from "../ui/Modal";
 
@@ -64,6 +65,7 @@ function shortHash(hash: string): string {
 
 export function VersionsDialog({ open, onClose }: VersionsDialogProps) {
   const t = useTr();
+  const confirm = useConfirm();
   const store = useStore();
   const [tab, setTab] = useState<TabId>("installed");
   const [installed, setInstalled] = useState<VersionEntry[]>([]);
@@ -184,7 +186,7 @@ export function VersionsDialog({ open, onClose }: VersionsDialogProps) {
   }
 
   async function handleUninstall(entry: VersionEntry) {
-    if (!window.confirm(t("Delete {{label}}?", { label: entry.userLabel ?? entry.versionHash }))) {
+    if (!(await confirm(t("Delete {{label}}?", { label: entry.userLabel ?? entry.versionHash }), true))) {
       return;
     }
     try {

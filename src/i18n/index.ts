@@ -36,13 +36,16 @@ void i18n
     },
   });
 
+let latestLanguage = 0;
+
 export async function setLanguage(input?: string | null): Promise<void> {
   const language = normalizeLanguage(input);
+  const request = ++latestLanguage;
   if (language === "de" && !i18n.hasResourceBundle("de", "translation")) {
     const { default: de } = await import("../locales/de/common.json");
     i18n.addResourceBundle("de", "translation", de);
   }
-  await i18n.changeLanguage(language);
+  if (request === latestLanguage) await i18n.changeLanguage(language);
 }
 
 export default i18n;
