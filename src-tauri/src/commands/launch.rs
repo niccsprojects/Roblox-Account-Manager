@@ -160,7 +160,7 @@ async fn launch_roblox(
     .await?;
 
     let browser_tracker_id = record_account_launch(&state, user_id)?;
-    let pids_before = windows::get_roblox_pids();
+    let slot = LaunchSlot::acquire().await;
 
     let pid_wait_secs = if slow_bootstrap { 180 } else { 12 };
     let pending_id = tracker.add_pending_launch(
@@ -202,19 +202,22 @@ async fn launch_roblox(
         return Err(err);
     }
 
-    let detected_pid =
-        wait_for_new_roblox_pid(&pids_before, std::time::Duration::from_secs(pid_wait_secs)).await;
-    if detected_pid.is_none() && !slow_bootstrap {
-        tracker.clear_pending_launch(pending_id);
-    }
+    let detected_pid = slot
+        .wait_for_new_pid(std::time::Duration::from_secs(pid_wait_secs))
+        .await;
     if let Some(pid) = detected_pid {
-        tracker.clear_pending_launch(pending_id);
         tracker.track_with_version(
             user_id,
             pid,
             browser_tracker_id.clone(),
             resolved_version_id.clone(),
         );
+    }
+    let pids_before = slot.release();
+    if detected_pid.is_some() || !slow_bootstrap {
+        tracker.clear_pending_launch(pending_id);
+    }
+    if let Some(pid) = detected_pid {
         if let Some(version_id) = resolved_version_id.as_deref() {
             if let Some((channel, hash)) = version_id.split_once(':') {
                 versions.touch_launched(channel, hash);
@@ -363,7 +366,7 @@ async fn launch_roblox(
         .await?;
 
         let browser_tracker_id = record_account_launch(&state, user_id)?;
-        let pids_before = macos::get_roblox_pids();
+        let slot = LaunchSlot::acquire().await;
 
         if use_old_join {
             macos::launch_old_join(
@@ -393,8 +396,9 @@ async fn launch_roblox(
             macos::launch_url(&url)?;
         }
 
-        if let Some(pid) =
-            wait_for_new_roblox_pid(&pids_before, std::time::Duration::from_secs(12)).await
+        if let Some(pid) = slot
+            .wait_for_new_pid(std::time::Duration::from_secs(12))
+            .await
         {
             tracker.track(user_id, pid, browser_tracker_id);
         }
@@ -659,7 +663,7 @@ async fn launch_multiple(
         };
 
         let browser_tracker_id = record_account_launch(&state, uid)?;
-        let pids_before = windows::get_roblox_pids();
+        let slot = LaunchSlot::acquire().await;
 
         let acct_pid_wait_secs = if acct_slow_bootstrap { 180 } else { 12 };
         let acct_pending_id = tracker.add_pending_launch(
@@ -698,23 +702,24 @@ async fn launch_multiple(
         };
 
         if launch_result.is_err() {
+            drop(slot);
             tracker.clear_pending_launch(acct_pending_id);
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
             continue;
         }
 
-        let acct_detected_pid = wait_for_new_roblox_pid(
-            &pids_before,
-            std::time::Duration::from_secs(acct_pid_wait_secs),
-        )
-        .await;
-        if acct_detected_pid.is_none() && !acct_slow_bootstrap {
+        let acct_detected_pid = slot
+            .wait_for_new_pid(std::time::Duration::from_secs(acct_pid_wait_secs))
+            .await;
+        if let Some(pid) = acct_detected_pid {
+            tracker.track_with_version(uid, pid, browser_tracker_id, acct_version_id.clone());
+        }
+        let pids_before = slot.release();
+        if acct_detected_pid.is_some() || !acct_slow_bootstrap {
             tracker.clear_pending_launch(acct_pending_id);
         }
         if let Some(pid) = acct_detected_pid {
             last_launched_pid = Some(pid);
-            tracker.clear_pending_launch(acct_pending_id);
-            tracker.track_with_version(uid, pid, browser_tracker_id, acct_version_id.clone());
             if let Some(version_id) = acct_version_id.as_deref() {
                 if let Some((channel, hash)) = version_id.split_once(':') {
                     versions.touch_launched(channel, hash);
@@ -906,7 +911,7 @@ async fn launch_multiple(
             };
 
             let browser_tracker_id = record_account_launch(&state, uid)?;
-            let pids_before = macos::get_roblox_pids();
+            let slot = LaunchSlot::acquire().await;
 
             let launch_result = if use_old_join {
                 macos::launch_old_join(
@@ -937,15 +942,18 @@ async fn launch_multiple(
             };
 
             if launch_result.is_err() {
+                drop(slot);
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 continue;
             }
 
-            if let Some(pid) =
-                wait_for_new_roblox_pid(&pids_before, std::time::Duration::from_secs(12)).await
+            if let Some(pid) = slot
+                .wait_for_new_pid(std::time::Duration::from_secs(12))
+                .await
             {
                 tracker.track(uid, pid, browser_tracker_id);
             }
+            drop(slot);
 
             if i < user_ids.len() - 1 {
                 if async_join {

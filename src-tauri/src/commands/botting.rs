@@ -129,7 +129,7 @@ async fn launch_account_for_cycle(
         record_account_launch(&state, user_id)?
     };
 
-    let pids_before = windows::get_roblox_pids();
+    let slot = LaunchSlot::acquire().await;
 
     let launch_result = if use_old_join {
         windows::launch_old_join_from(
@@ -164,12 +164,15 @@ async fn launch_account_for_cycle(
         return Err(format!("Launch failed: {}", e));
     }
 
-    let Some(pid) = wait_for_new_roblox_pid(&pids_before, std::time::Duration::from_secs(12)).await
+    let Some(pid) = slot
+        .wait_for_new_pid(std::time::Duration::from_secs(12))
+        .await
     else {
         return Err("Timed out waiting for Roblox process after launch".into());
     };
 
     tracker.track_with_version(user_id, pid, browser_tracker_id, resolved_version_id.clone());
+    let pids_before = slot.release();
     if let Some(version_id) = resolved_version_id.as_deref() {
         if let Some((channel, hash)) = version_id.split_once(':') {
             let versions = app.state::<data::versions::VersionsCatalogStore>();

@@ -32,6 +32,7 @@ include!("commands/account_api.rs");
 include!("commands/image_cache.rs");
 include!("commands/account_helpers.rs");
 include!("commands/launch_shared.rs");
+include!("commands/launch_slot.rs");
 include!("commands/botting.rs");
 include!("commands/generators.rs");
 include!("commands/launch.rs");

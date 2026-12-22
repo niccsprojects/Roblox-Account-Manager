@@ -328,47 +328,6 @@ pub(crate) fn record_account_launch(state: &AccountStore, user_id: i64) -> Resul
     Ok(browser_tracker_id)
 }
 
-#[cfg(target_os = "windows")]
-pub(crate) async fn wait_for_new_roblox_pid(
-    pids_before: &[u32],
-    timeout: std::time::Duration,
-) -> Option<u32> {
-    let deadline = std::time::Instant::now() + timeout;
-    loop {
-        let pids_after = platform::windows::get_roblox_pids();
-        if let Some(pid) = pids_after
-            .iter()
-            .find(|p| !pids_before.contains(p))
-            .copied()
-        {
-            return Some(pid);
-        }
-        if std::time::Instant::now() >= deadline {
-            return None;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
-    }
-}
-
-#[cfg(target_os = "macos")]
-async fn wait_for_new_roblox_pid(pids_before: &[u32], timeout: std::time::Duration) -> Option<u32> {
-    let deadline = std::time::Instant::now() + timeout;
-    loop {
-        let pids_after = platform::macos::get_roblox_pids();
-        if let Some(pid) = pids_after
-            .iter()
-            .find(|p| !pids_before.contains(p))
-            .copied()
-        {
-            return Some(pid);
-        }
-        if std::time::Instant::now() >= deadline {
-            return None;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
-    }
-}
-
 #[derive(Debug, Clone, serde::Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 struct BottingAccountStatusPayload {

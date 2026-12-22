@@ -65,8 +65,6 @@ async fn handle_launch_account(
             Err(e) => return reply(400, &format!("Failed to get auth ticket: {}", e), v2),
         };
 
-        let pids_before = windows::get_roblox_pids();
-
         let mut access_code = if join_vip {
             job_id.to_string()
         } else {
@@ -105,6 +103,7 @@ async fn handle_launch_account(
                 Err(e) => return reply(500, &e, v2),
             };
 
+        let slot = crate::LaunchSlot::acquire().await;
         let launch_result = if use_old_join {
             windows::launch_old_join(
                 &ticket,
@@ -137,18 +136,7 @@ async fn handle_launch_account(
             return reply(500, &format!("Failed to launch: {}", e), v2);
         }
 
-        if let Some(pid) =
-            crate::wait_for_new_roblox_pid(&pids_before, std::time::Duration::from_secs(12)).await
-        {
-            tracker.track(account.user_id, pid, browser_tracker_id);
-            crate::apply_windows_post_launch_profile(
-                None,
-                state.settings,
-                crate::LaunchClientProfile::Normal,
-                pid,
-            )
-            .await;
-        }
+        track_launched_client(state.settings, slot, account.user_id, browser_tracker_id).await;
 
         reply(200, &format!("Launched {} to {}", account.username, place_id), v2)
     }
@@ -233,14 +221,13 @@ async fn handle_follow_user(
             Err(e) => return reply(400, &format!("Failed to get auth ticket: {}", e), v2),
         };
 
-        let pids_before = windows::get_roblox_pids();
-
         let browser_tracker_id =
             match crate::record_account_launch(state.accounts, account.user_id) {
                 Ok(id) => id,
                 Err(e) => return reply(500, &e, v2),
             };
 
+        let slot = crate::LaunchSlot::acquire().await;
         let launch_result = if use_old_join {
             windows::launch_old_join(
                 &ticket,
@@ -273,18 +260,7 @@ async fn handle_follow_user(
             return reply(500, &format!("Failed to launch: {}", e), v2);
         }
 
-        if let Some(pid) =
-            crate::wait_for_new_roblox_pid(&pids_before, std::time::Duration::from_secs(12)).await
-        {
-            tracker.track(account.user_id, pid, browser_tracker_id);
-            crate::apply_windows_post_launch_profile(
-                None,
-                state.settings,
-                crate::LaunchClientProfile::Normal,
-                pid,
-            )
-            .await;
-        }
+        track_launched_client(state.settings, slot, account.user_id, browser_tracker_id).await;
 
         reply(200, &format!("Following {} to {}", account.username, target_username), v2)
     }
