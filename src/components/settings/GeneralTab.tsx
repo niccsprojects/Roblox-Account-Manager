@@ -136,15 +136,15 @@ export function GeneralTab({ s }: { s: UseSettingsReturn }) {
         <div className="min-w-0">
           <div className="text-[13px] text-zinc-300">{t("Update Feature Channel")}</div>
           <div className="mt-0.5 text-[11px] text-zinc-500">
-            {t("Choose whether updates use the standard or Nexus/WebServer build")}
+            {t("Choose whether updates include the local Web API")}
           </div>
         </div>
         <div className="ml-auto min-w-[220px]">
           <Select
             value={updaterFeatureChannel}
             options={[
-              { value: "standard", label: "Standard (Non-Nexus/WebServer)" },
-              { value: "nexus-ws", label: "Nexus + WebServer" },
+              { value: "standard", label: "Standard" },
+              { value: "nexus-ws", label: "With Web API" },
             ]}
             onChange={(value) =>
               s.set("General", "UpdaterFeatureChannel", normalizeUpdaterFeatureChannel(value))

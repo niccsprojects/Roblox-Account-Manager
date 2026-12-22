@@ -56,8 +56,8 @@ Download Roblox Account Manager from [Releases](https://github.com/niccsprojects
 
 For v4, use the latest Windows release asset (installer or portable build), then run it.
 There are two Windows asset options:
-- Recommended assets use filenames **WITHOUT** `_full-nexus-ws`
-- Full-feature assets use filenames ending in `_full-nexus-ws.exe` or `_full-nexus-ws.msi`
+- Recommended assets use filenames **WITHOUT** `_with-web-api`
+- Assets ending in `_with-web-api` also include the optional [local Web API](#developer-api)
 No .NET Framework or VC++ manual install steps are required for v4 in normal cases.
 
 If Windows SmartScreen or antivirus warns, only run builds from the official releases page and verify the publisher/release tag first.
@@ -173,7 +173,6 @@ Make sure you click "Open Details" before screenshotting. Please make sure your 
 | Client Settings Overrides | Configure FPS unlock, max FPS, client volume, graphics level, and optional launch window size | Settings -> `Misc` |
 | Auto Cookie Refresh | Periodically refresh account cookies to reduce expiration issues | Settings -> `General` -> `Auto Cookie Refresh` |
 | Local Web API | Optional local HTTP API with endpoint permissions, password, and port controls | Settings -> `Developer` / `WebServer` |
-| Nexus Account Control | WebSocket-based account control panel with command routing and `Nexus.lua` export | Toolbar -> `Nexus` |
 | Script Manager | Trusted JavaScript scripts with Rust command invoke, HTTP/WebSocket, modals, custom UI elements, and live logs | Toolbar -> `Scripts` |
 | Developer Mode Tools | Enable advanced options like auth tickets, app links, and raw field editing | Settings -> `Developer` |
 | Launch Diagnostics | Identify what is holding the Roblox singleton mutex and close a conflicting legacy Roblox Account Manager from inside the app | Settings -> `Developer` -> `Launch Diagnostics` |

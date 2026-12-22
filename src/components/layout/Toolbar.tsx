@@ -4,8 +4,7 @@ import { usePrompt } from "../../hooks/usePrompt";
 import { DropdownMenu, MenuDivider, MenuEntry } from "../ui/Menu";
 import { Tooltip } from "../ui/Tooltip";
 import { tr, useTr } from "../../i18n/text";
-import { ENABLE_NEXUS } from "../../featureFlags";
-import { Search, X, SquareX, SquareCheckBig, PanelRight, Plus, ChevronDown, Globe, KeyRound, File, FileText, Palette, Layers, Settings, TerminalSquare, UserPlus, Package, ArrowUpDown, LayoutGrid, Keyboard, Bot } from "lucide-react";
+import { Search, X, SquareX, SquareCheckBig, PanelRight, Plus, ChevronDown, Globe, KeyRound, File, FileText, Palette, Settings, TerminalSquare, UserPlus, Package, ArrowUpDown, LayoutGrid, Keyboard, Bot } from "lucide-react";
 
 export function Toolbar() {
   const t = useTr();
@@ -228,17 +227,6 @@ export function Toolbar() {
             <Palette size={16} strokeWidth={1.5} />
           </button>
         </Tooltip>
-
-        {ENABLE_NEXUS && (
-          <Tooltip content="Nexus" side="bottom">
-            <button
-              onClick={() => store.setNexusOpen(true)}
-              className="theme-btn-ghost p-1.5 rounded-lg transition-colors"
-            >
-              <Layers size={16} strokeWidth={1.5} />
-            </button>
-          </Tooltip>
-        )}
 
         <Tooltip content={t("Scripts")} side="bottom">
           <button

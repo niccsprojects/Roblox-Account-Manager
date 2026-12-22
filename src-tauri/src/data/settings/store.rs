@@ -168,29 +168,6 @@ impl SettingsStore {
             }
         }
 
-        let ac_defaults: &[(&str, &str)] = &[
-            ("AllowExternalConnections", "false"),
-            ("StartOnLaunch", "false"),
-            ("RelaunchDelay", "60"),
-            ("LauncherDelay", "9"),
-            ("NexusPort", "5242"),
-            ("AutoMinimizeEnabled", "false"),
-            ("AutoCloseEnabled", "false"),
-            ("InternetCheck", "false"),
-            ("UsePresence", "false"),
-            ("AutoMinimizeInterval", "15"),
-            ("AutoCloseInterval", "5"),
-            ("MaxInstances", "3"),
-            ("AutoCloseType", "0"),
-        ];
-
-        let account_control = ini.section("AccountControl");
-        for (key, value) in ac_defaults {
-            if !account_control.exists(key) {
-                account_control.set(key, value, None);
-            }
-        }
-
         let watcher_defaults: &[(&str, &str)] = &[
             ("Enabled", "false"),
             ("ScanInterval", "6"),

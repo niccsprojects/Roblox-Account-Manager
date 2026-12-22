@@ -11,8 +11,7 @@ crate-type = ["lib", "cdylib", "staticlib"]
 tauri-build = { version = "2", features = [] }
 
 [features]
-default = ["nexus", "webserver"]
-nexus = []
+default = ["webserver"]
 webserver = ["dep:axum"]
 
 [dependencies]

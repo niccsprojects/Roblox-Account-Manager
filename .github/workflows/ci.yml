@@ -36,13 +36,11 @@ jobs:
 
       - name: Build frontend (full)
         env:
-          VITE_ENABLE_NEXUS: "true"
           VITE_ENABLE_WEBSERVER: "true"
         run: bun run build
 
       - name: Build frontend (standard)
         env:
-          VITE_ENABLE_NEXUS: "false"
           VITE_ENABLE_WEBSERVER: "false"
         run: bun run build
 

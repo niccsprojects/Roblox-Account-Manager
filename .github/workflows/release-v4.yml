@@ -130,7 +130,6 @@ jobs:
           GITHUB_TOKEN: ${{ env.RELEASE_GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          VITE_ENABLE_NEXUS: "false"
           VITE_ENABLE_WEBSERVER: "false"
         with:
           projectPath: "."
@@ -194,15 +193,14 @@ jobs:
           $config.plugins.updater.endpoints = @($endpoint)
           $config | ConvertTo-Json -Depth 100 | Set-Content src-tauri/tauri.conf.json
 
-      - name: Build full feature variant (Nexus + WebServer)
+      - name: Build variant with the Web API
         shell: pwsh
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          VITE_ENABLE_NEXUS: "true"
           VITE_ENABLE_WEBSERVER: "true"
         run: |
-          bun tauri build -- --features nexus,webserver
+          bun tauri build -- --features webserver
 
       - name: Prepare full feature assets and manifest
         shell: pwsh
@@ -285,10 +283,10 @@ jobs:
           }
 
           $v = $env:RELEASE_VERSION
-          $fullSetupName = "Roblox.Account.Manager_${v}_x64-setup_full-nexus-ws.exe"
-          $fullMsiName = "Roblox.Account.Manager_${v}_x64_en-US_full-nexus-ws.msi"
+          $fullSetupName = "Roblox.Account.Manager_${v}_x64-setup_with-web-api.exe"
+          $fullMsiName = "Roblox.Account.Manager_${v}_x64_en-US_with-web-api.msi"
           $standardPortableName = "Roblox.Account.Manager_${v}_x64_portable.exe"
-          $fullPortableName = "Roblox.Account.Manager_${v}_x64_portable_full-nexus-ws.exe"
+          $fullPortableName = "Roblox.Account.Manager_${v}_x64_portable_with-web-api.exe"
 
           Copy-Item $fullSetupSrc.FullName (Join-Path $stageDir $fullSetupName) -Force
           Copy-Item $fullSetupSigSrc (Join-Path $stageDir "$fullSetupName.sig") -Force
@@ -515,8 +513,8 @@ jobs:
               `Release commit message: ${releaseCommitMessage}`,
               `App version: ${appVersion}`,
               "",
-              "Recommended assets: use installer/MSI/portable files without _full-nexus-ws",
-              "Full feature assets: use files ending in _full-nexus-ws.exe or _full-nexus-ws.msi",
+              "Recommended: the setup, MSI or portable file without _with-web-api",
+              "With the local Web API: files ending in _with-web-api",
               "Portable builds are listed after installer and MSI assets"
             ].join("\n");
 

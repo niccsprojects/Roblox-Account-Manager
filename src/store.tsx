@@ -380,8 +380,6 @@ export interface StoreValue {
   missingAssets: { userId: number; username: string; assetIds: number[] } | null;
   setMissingAssets: (v: { userId: number; username: string; assetIds: number[] } | null) => void;
 
-  nexusOpen: boolean;
-  setNexusOpen: (open: boolean) => void;
   scriptsOpen: boolean;
   setScriptsOpen: (open: boolean) => void;
 
@@ -503,7 +501,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const afkHotkeyBusyRef = useRef(false);
   const [versionsDialogOpen, setVersionsDialogOpen] = useState(false);
   const [missingAssets, setMissingAssets] = useState<{ userId: number; username: string; assetIds: number[] } | null>(null);
-  const [nexusOpen, setNexusOpen] = useState(false);
   const [scriptsOpen, setScriptsOpen] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<{
     version: string;
@@ -2781,8 +2778,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setDefaultVersion,
     missingAssets,
     setMissingAssets,
-    nexusOpen,
-    setNexusOpen,
     scriptsOpen,
     setScriptsOpen,
     updateInfo,

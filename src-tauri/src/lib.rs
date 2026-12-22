@@ -3,10 +3,8 @@
 mod api;
 mod chromium;
 mod data;
-#[cfg(feature = "nexus")]
-mod nexus;
 mod platform;
-#[cfg(any(feature = "nexus", feature = "webserver"))]
+#[cfg(feature = "webserver")]
 mod request_origin;
 #[cfg(target_os = "windows")]
 mod webview_recovery;
@@ -241,27 +239,8 @@ pub fn run() {
                 })
                 .build(app)?;
 
-            #[cfg(any(feature = "nexus", feature = "webserver"))]
+            #[cfg(feature = "webserver")]
             let settings = app.state::<SettingsStore>();
-            #[cfg(feature = "nexus")]
-            if settings.get_bool("AccountControl", "StartOnLaunch") {
-                let handle = app.handle().clone();
-                let port = settings
-                    .get_int("AccountControl", "NexusPort")
-                    .unwrap_or(5242) as u16;
-                let allow_external =
-                    settings.get_bool("AccountControl", "AllowExternalConnections");
-                tauri::async_runtime::spawn(async move {
-                    match nexus::websocket::nexus()
-                        .start(port, allow_external, handle)
-                        .await
-                    {
-                        Ok(port) => eprintln!("Nexus server started on port {}", port),
-                        Err(e) => eprintln!("Failed to start Nexus server: {}", e),
-                    }
-                });
-            }
-
             #[cfg(feature = "webserver")]
             if settings.get_bool("Developer", "EnableWebServer") {
                 let handle = app.handle().clone();
@@ -424,20 +403,6 @@ pub fn run() {
             start_web_server,
             stop_web_server,
             get_web_server_status,
-            start_nexus_server,
-            stop_nexus_server,
-            get_nexus_status,
-            get_nexus_accounts,
-            add_nexus_account,
-            remove_nexus_accounts,
-            update_nexus_account,
-            nexus_send_command,
-            nexus_send_to_all,
-            get_nexus_log,
-            clear_nexus_log,
-            get_nexus_elements,
-            set_nexus_element_value,
-            export_nexus_lua,
             open_repo_url,
             sync_windows_navbar_theme,
         ])

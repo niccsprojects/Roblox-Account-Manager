@@ -17,7 +17,6 @@ import { IsolationProgressOverlay } from "./components/IsolationProgressOverlay"
 import { useTr } from "./i18n/text";
 import { Toasts } from "./components/ui/Toasts";
 import { Modal, ModalTitle } from "./components/ui/Modal";
-import { ENABLE_NEXUS } from "./featureFlags";
 
 const SettingsDialog = lazy(() => import("./components/settings/SettingsDialog").then((m) => ({ default: m.SettingsDialog })));
 const ServerListDialog = lazy(() => import("./components/server-list/ServerListDialog").then((m) => ({ default: m.ServerListDialog })));
@@ -27,7 +26,6 @@ const AccountUtilsDialog = lazy(() => import("./components/dialogs/AccountUtilsD
 const MissingAssetsDialog = lazy(() => import("./components/dialogs/MissingAssetsDialog").then((m) => ({ default: m.MissingAssetsDialog })));
 const ThemeEditorDialog = lazy(() => import("./components/dialogs/ThemeEditorDialog").then((m) => ({ default: m.ThemeEditorDialog })));
 const UpdateDialog = lazy(() => import("./components/dialogs/UpdateDialog").then((m) => ({ default: m.UpdateDialog })));
-const NexusDialog = ENABLE_NEXUS ? lazy(() => import("./components/dialogs/NexusDialog").then((m) => ({ default: m.NexusDialog }))) : null;
 const BottingDialog = lazy(() => import("./components/dialogs/BottingDialog").then((m) => ({ default: m.BottingDialog })));
 const GeneratorDialog = lazy(() => import("./components/dialogs/GeneratorDialog").then((m) => ({ default: m.GeneratorDialog })));
 const AfkDialog = lazy(() => import("./components/dialogs/AfkDialog").then((m) => ({ default: m.AfkDialog })));
@@ -62,7 +60,6 @@ function AppContent() {
     store.themeEditorOpen ||
     store.bottingDialogOpen ||
     store.generatorDialogOpen ||
-    (ENABLE_NEXUS && store.nexusOpen) ||
     store.scriptsOpen ||
     store.updateDialogOpen ||
     !!store.modal;
@@ -221,15 +218,6 @@ function AppContent() {
       </OnFirstOpen>
 
       <IsolationProgressOverlay />
-
-      {NexusDialog && (
-        <OnFirstOpen open={store.nexusOpen}>
-          <NexusDialog
-            open={store.nexusOpen}
-            onClose={() => store.setNexusOpen(false)}
-          />
-        </OnFirstOpen>
-      )}
 
       <Suspense fallback={null}>
         <ScriptsDialog
