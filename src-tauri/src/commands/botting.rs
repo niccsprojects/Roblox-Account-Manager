@@ -90,10 +90,6 @@ async fn launch_account_for_cycle(
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
     }
 
-    let browser_tracker_id = {
-        let state = app.state::<AccountStore>();
-        get_or_create_browser_tracker_id(&state, user_id)?
-    };
     let mut ticket: Option<String> = None;
     let mut last_ticket_err = String::new();
     for attempt in 0..5_u64 {
@@ -126,6 +122,11 @@ async fn launch_account_for_cycle(
             async move { resolve_private_join(&cookie, place_id, &resolved_launch).await }
         })
         .await?
+    };
+
+    let browser_tracker_id = {
+        let state = app.state::<AccountStore>();
+        record_account_launch(&state, user_id)?
     };
 
     let pids_before = windows::get_roblox_pids();

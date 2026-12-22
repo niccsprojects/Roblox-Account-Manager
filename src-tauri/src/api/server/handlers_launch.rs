@@ -60,11 +60,6 @@ async fn handle_launch_account(
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         }
 
-        let browser_tracker_id =
-            match crate::get_or_create_browser_tracker_id(state.accounts, account.user_id) {
-                Ok(id) => id,
-                Err(e) => return reply(500, &e, v2),
-            };
         let ticket = match auth::get_auth_ticket(&account.security_token).await {
             Ok(t) => t,
             Err(e) => return reply(400, &format!("Failed to get auth ticket: {}", e), v2),
@@ -103,6 +98,12 @@ async fn handle_launch_account(
                 }
             }
         }
+
+        let browser_tracker_id =
+            match crate::record_account_launch(state.accounts, account.user_id) {
+                Ok(id) => id,
+                Err(e) => return reply(500, &e, v2),
+            };
 
         let launch_result = if use_old_join {
             windows::launch_old_join(
@@ -227,17 +228,18 @@ async fn handle_follow_user(
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         }
 
-        let browser_tracker_id =
-            match crate::get_or_create_browser_tracker_id(state.accounts, account.user_id) {
-                Ok(id) => id,
-                Err(e) => return reply(500, &e, v2),
-            };
         let ticket = match auth::get_auth_ticket(&account.security_token).await {
             Ok(t) => t,
             Err(e) => return reply(400, &format!("Failed to get auth ticket: {}", e), v2),
         };
 
         let pids_before = windows::get_roblox_pids();
+
+        let browser_tracker_id =
+            match crate::record_account_launch(state.accounts, account.user_id) {
+                Ok(id) => id,
+                Err(e) => return reply(500, &e, v2),
+            };
 
         let launch_result = if use_old_join {
             windows::launch_old_join(

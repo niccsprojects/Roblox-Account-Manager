@@ -149,7 +149,6 @@ async fn launch_roblox(
         }
     }
 
-    let browser_tracker_id = get_or_create_browser_tracker_id(&state, user_id)?;
     let ticket = run_with_session_retry(state.inner(), user_id, |cookie| async move {
         api::auth::get_auth_ticket(&cookie).await
     })
@@ -160,6 +159,7 @@ async fn launch_roblox(
     })
     .await?;
 
+    let browser_tracker_id = record_account_launch(&state, user_id)?;
     let pids_before = windows::get_roblox_pids();
 
     let pid_wait_secs = if slow_bootstrap { 180 } else { 12 };
@@ -352,7 +352,6 @@ async fn launch_roblox(
             }
         }
 
-        let browser_tracker_id = get_or_create_browser_tracker_id(&state, user_id)?;
         let ticket = run_with_session_retry(state.inner(), user_id, |cookie| async move {
             api::auth::get_auth_ticket(&cookie).await
         })
@@ -363,6 +362,7 @@ async fn launch_roblox(
         })
         .await?;
 
+        let browser_tracker_id = record_account_launch(&state, user_id)?;
         let pids_before = macos::get_roblox_pids();
 
         if use_old_join {
@@ -634,7 +634,6 @@ async fn launch_multiple(
             tokio::time::sleep(std::time::Duration::from_millis(250)).await;
         }
 
-        let browser_tracker_id = get_or_create_browser_tracker_id(&state, uid)?;
         let ticket = match run_with_session_retry(state.inner(), uid, |cookie| async move {
             api::auth::get_auth_ticket(&cookie).await
         })
@@ -659,6 +658,7 @@ async fn launch_multiple(
             }
         };
 
+        let browser_tracker_id = record_account_launch(&state, uid)?;
         let pids_before = windows::get_roblox_pids();
 
         let acct_pid_wait_secs = if acct_slow_bootstrap { 180 } else { 12 };
@@ -880,7 +880,6 @@ async fn launch_multiple(
                 tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             }
 
-            let browser_tracker_id = get_or_create_browser_tracker_id(&state, uid)?;
             let ticket = match run_with_session_retry(state.inner(), uid, |cookie| async move {
                 api::auth::get_auth_ticket(&cookie).await
             })
@@ -906,6 +905,7 @@ async fn launch_multiple(
                 }
             };
 
+            let browser_tracker_id = record_account_launch(&state, uid)?;
             let pids_before = macos::get_roblox_pids();
 
             let launch_result = if use_old_join {
