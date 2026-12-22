@@ -70,6 +70,12 @@ interface LaunchProgressState {
   userId: number | null;
 }
 
+interface LaunchReport {
+  launched: number;
+  cancelled: boolean;
+  failed: { userId: number; error: string }[];
+}
+
 export interface FollowTarget {
   userId: number;
   name: string;
@@ -305,6 +311,7 @@ export interface StoreValue {
   joiningAccounts: Set<number>;
   launchActive: boolean;
   launchProgress: LaunchProgressState | null;
+  cancelLaunch: () => Promise<void>;
 
   dragState: DragState | null;
   setDragState: (s: DragState | null) => void;
@@ -1253,6 +1260,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       clearSingle();
       setError(String(e));
       setActionStatusMessage(tr("Launch failed: {{error}}", { error: String(e) }), "error", 5000);
+      void loadAccounts().catch(() => {});
       throw e;
     }
 
@@ -1374,6 +1382,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   }
 
+  function announceLaunchReport(report: LaunchReport) {
+    if (report.launched === 0) {
+      setJoiningAccounts(new Set());
+      setLaunchProgress(null);
+    }
+    const { launched, cancelled, failed } = report;
+    if (failed.length > 0) {
+      showToast(tr("{{launched}} launched, {{failed}} failed", { launched, failed: failed.length }), true);
+    } else if (cancelled) {
+      showToast(tr("Launch stopped after {{count}} accounts", { count: launched }), false);
+    }
+    const namesByError = new Map<string, string[]>();
+    for (const { userId, error } of failed) {
+      namesByError.set(error, [...(namesByError.get(error) ?? []), accountDisplayName(userId)]);
+    }
+    for (const [error, names] of namesByError) {
+      const shown = names.slice(0, 3).join(", ");
+      const more = names.length - 3;
+      showToast(`${more > 0 ? tr("{{names}} and {{count}} more", { names: shown, count: more }) : shown}: ${error}`, true);
+    }
+  }
+
+  async function cancelLaunch() {
+    await invoke("cancel_launch");
+    showToast(tr("Stopping after the current account..."), false);
+  }
+
   async function launchMultiple(userIds: number[], options?: LaunchMultipleOptions) {
     if (userIds.length === 0) return;
     if (userIds.length > 1 && platformCapabilities?.os === "linux" && !platformCapabilities.supportsMultiLaunch) {
@@ -1409,7 +1444,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     try {
       if (follow) {
-        const skipped = await invoke<number>("launch_multiple", {
+        const report = await invoke<LaunchReport>("launch_multiple", {
           userIds,
           placeId: directFollowJoin ? follow.placeId : follow.userId,
           jobId: directFollowJoin ? follow.jobId : "",
@@ -1418,21 +1453,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           followUserId: follow.userId,
         });
         await loadAccounts();
-        const launched = userIds.length - skipped;
-        if (directFollowJoin && follow.placeId) {
+        if (directFollowJoin && follow.placeId && report.launched > 0) {
           void recordRecentGame(follow.placeId, userIds[0], parseInt(settings?.General?.MaxRecentGames || "8") || 8).catch(() => {});
         }
-        if (launched === 0) {
-          setJoiningAccounts(new Set());
-          setLaunchProgress(null);
-        } else {
-          addToast(tr("Following {{name}} with {{count}} accounts...", { name: follow.name, count: launched }));
-        }
+        announceLaunchReport(report);
         return;
       }
 
       const pid = parseInt(placeId) || 5315046213;
-      await invoke("launch_multiple", {
+      const report = await invoke<LaunchReport>("launch_multiple", {
         userIds,
         placeId: pid,
         jobId,
@@ -1441,13 +1470,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         followUserId: null,
       });
       await loadAccounts();
+      announceLaunchReport(report);
+      if (report.launched === 0) return;
       void recordRecentGame(pid, userIds[0], parseInt(settings?.General?.MaxRecentGames || "8") || 8).catch(() => {});
       if (jobId.trim()) {
         try {
           addRecentJob(jobId.trim(), pid, parseInt(settings?.General?.MaxRecentJobs || "12") || 12);
         } catch {}
       }
-      addToast(tr("Launching {{count}} accounts...", { count: userIds.length }));
     } catch (e) {
       setJoiningAccounts(new Set());
       setLaunchProgress(null);
@@ -2689,6 +2719,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     joiningAccounts,
     launchActive,
     launchProgress,
+    cancelLaunch,
     dragState,
     setDragState,
     getDragState,

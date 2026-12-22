@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { invoke } from "@tauri-apps/api/core";
 import { Minus, Square, Copy, X } from "lucide-react";
 import { useTr } from "../../i18n/text";
+import { useStore } from "../../store";
 import { usePersistentLayer } from "../ui/usePersistentLayer";
 
 export function ModalWindowControls({ visible }: { visible: boolean }) {
   const t = useTr();
   const appWindow = getCurrentWindow();
   const [maximized, setMaximized] = useState(false);
-  const [minimizeToTray, setMinimizeToTray] = useState(false);
+  const minimizeToTray = useStore().settings?.General?.MinimizeToTray === "true";
   const ref = useRef<HTMLDivElement>(null);
   usePersistentLayer(ref);
 
@@ -19,21 +19,10 @@ export function ModalWindowControls({ visible }: { visible: boolean }) {
     const unlisten = appWindow.onResized(() => {
       appWindow.isMaximized().then(setMaximized).catch(() => {});
     });
-    invoke<string>("get_setting", { section: "General", key: "MinimizeToTray" })
-      .then((v) => setMinimizeToTray(v === "true"))
-      .catch(() => {});
     return () => {
       unlisten.then((fn) => fn()).catch(() => {});
     };
   }, [appWindow, visible]);
-
-  const handleClose = useCallback(() => {
-    if (minimizeToTray) {
-      appWindow.hide().catch(() => {});
-    } else {
-      appWindow.close().catch(() => {});
-    }
-  }, [appWindow, minimizeToTray]);
 
   return (
     <div
@@ -67,7 +56,7 @@ export function ModalWindowControls({ visible }: { visible: boolean }) {
       <button
         type="button"
         title={minimizeToTray ? t("Minimize to tray") : t("Close")}
-        onClick={handleClose}
+        onClick={() => void appWindow.close()}
         className="h-7 w-7 rounded-md flex items-center justify-center theme-muted hover:text-white hover:bg-red-600/80 transition-colors"
       >
         <X size={11} strokeWidth={1.6} />

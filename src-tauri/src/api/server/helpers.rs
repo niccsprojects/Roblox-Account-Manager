@@ -16,7 +16,11 @@ fn reply(status: u16, message: &str, v2: bool) -> Response {
     } else {
         response = response.header("content-type", "text/plain; charset=utf-8");
         if status > 299 {
-            response = response.header("ws-error", message);
+            let header: String = message
+                .chars()
+                .map(|c| if c.is_ascii_graphic() { c } else { ' ' })
+                .collect();
+            response = response.header("ws-error", header.trim());
         }
     }
 

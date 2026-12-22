@@ -12,6 +12,7 @@ import { AccountList } from "./components/accounts/AccountList";
 import { ContextMenu } from "./components/menus/ContextMenu";
 import { DetailSidebar } from "./components/accounts/DetailSidebar";
 import { StatusBar } from "./components/layout/StatusBar";
+import { QuitGuard } from "./components/layout/QuitGuard";
 import { IsolationProgressOverlay } from "./components/IsolationProgressOverlay";
 import { useTr } from "./i18n/text";
 import { Toasts } from "./components/ui/Toasts";
@@ -271,6 +272,7 @@ function App() {
       <StoreProvider>
         <PromptProvider>
           <AppContent />
+          <QuitGuard />
         </PromptProvider>
       </StoreProvider>
     </AppErrorBoundary>

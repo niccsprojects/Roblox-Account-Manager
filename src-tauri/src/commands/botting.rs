@@ -1,4 +1,7 @@
 #[cfg(target_os = "windows")]
+const BOTTING_STOPPED: &str = "Auto Rejoin was stopped";
+
+#[cfg(target_os = "windows")]
 async fn launch_account_for_cycle(
     app: &tauri::AppHandle,
     user_id: i64,
@@ -6,8 +9,11 @@ async fn launch_account_for_cycle(
     job_id: &str,
     launch_data: &str,
     is_player: bool,
+    session: &BottingSession,
 ) -> Result<(), String> {
     use platform::windows;
+
+    let stopped = || session.stop_flag.load(Ordering::SeqCst);
 
     let launch_profile = {
         let settings = app.state::<SettingsStore>();
@@ -130,6 +136,9 @@ async fn launch_account_for_cycle(
     };
 
     let slot = LaunchSlot::acquire().await;
+    if stopped() {
+        return Err(BOTTING_STOPPED.into());
+    }
 
     let launch_result = if use_old_join {
         windows::launch_old_join_from(
@@ -172,6 +181,10 @@ async fn launch_account_for_cycle(
     };
 
     tracker.track_with_version(user_id, pid, browser_tracker_id, resolved_version_id.clone());
+    if stopped() && !is_player && session.close_on_stop.load(Ordering::SeqCst) {
+        let _ = tracker.kill_for_user_async(user_id).await;
+        return Err(BOTTING_STOPPED.into());
+    }
     let pids_before = slot.release();
     if let Some(version_id) = resolved_version_id.as_deref() {
         if let Some((channel, hash)) = version_id.split_once(':') {
@@ -200,14 +213,13 @@ async fn launch_account_for_cycle(
 }
 
 #[cfg(target_os = "windows")]
-async fn run_botting_session(
-    app: tauri::AppHandle,
-    session_id: u64,
-    stop_flag: Arc<AtomicBool>,
-    stopped_notify: Arc<tokio::sync::Notify>,
-    config: Arc<Mutex<BottingConfig>>,
-    accounts: Arc<Mutex<HashMap<i64, BottingAccountRuntime>>>,
-) {
+async fn run_botting_session(app: tauri::AppHandle, session: BottingSession) {
+    let BottingSession {
+        stop_flag,
+        config,
+        accounts,
+        ..
+    } = &session;
     let initial_user_ids = config
         .lock()
         .map(|c| c.user_ids.clone())
@@ -275,11 +287,15 @@ async fn run_botting_session(
             &cfg.job_id,
             &cfg.launch_data,
             is_player,
+            &session,
         )
         .await;
         let now = now_ms();
         let launch_ok = launch_result.is_ok();
         let launch_error = launch_result.err();
+        if launch_error.is_some() && stop_flag.load(Ordering::SeqCst) {
+            break;
+        }
 
         if let Ok(mut map) = accounts.lock() {
             if let Some(entry) = map.get_mut(uid) {
@@ -287,6 +303,7 @@ async fn run_botting_session(
                     auth429_cooldowns.remove(uid);
                     entry.retry_count = 0;
                     entry.last_error = None;
+                    entry.launched_at_ms = Some(now);
                     if entry.is_player {
                         entry.phase = "running-player";
                         entry.next_restart_at_ms = None;
@@ -296,32 +313,8 @@ async fn run_botting_session(
                         entry.next_restart_at_ms =
                             Some(now + (cfg.interval_minutes as i64 * 60_000));
                     }
-                } else {
-                    entry.retry_count = entry.retry_count.saturating_add(1);
-                    let mut delay = backoff_delay_seconds(
-                        cfg.retry_base_seconds,
-                        entry.retry_count,
-                        cfg.retry_max,
-                    ) as i64;
-                    let is_429 = launch_error
-                        .as_ref()
-                        .map(|e| is_429_related_error(e))
-                        .unwrap_or(false);
-                    if is_429 {
-                        delay = delay
-                            .max(45)
-                            .max((cfg.launch_delay_seconds as i64).saturating_mul(2));
-                        auth429_cooldowns.insert(
-                            *uid,
-                            std::time::Instant::now()
-                                + std::time::Duration::from_secs(delay as u64),
-                        );
-                    } else {
-                        auth429_cooldowns.remove(uid);
-                    }
-                    entry.phase = "retry-backoff";
-                    entry.last_error = launch_error.clone();
-                    entry.next_restart_at_ms = Some(now + delay * 1000);
+                } else if let Some(error) = launch_error.as_deref() {
+                    schedule_after_failure(entry, &mut auth429_cooldowns, &cfg, error, now);
                 }
             }
         }
@@ -348,6 +341,7 @@ async fn run_botting_session(
         let now = now_ms();
         let tracker = platform::windows::tracker();
         let user_ids = cfg.user_ids.clone();
+        let _ = tracker.cleanup_dead_processes();
 
         for uid in user_ids {
             if stop_flag.load(Ordering::Relaxed) {
@@ -356,6 +350,7 @@ async fn run_botting_session(
 
             let mut should_launch = false;
             let mut skip_for_player = false;
+            let mut crashed = false;
             if let Ok(mut map) = accounts.lock() {
                 if let Some(entry) = map.get_mut(&uid) {
                     if entry.disconnected {
@@ -385,6 +380,11 @@ async fn run_botting_session(
                         }
                         entry.next_restart_at_ms = None;
                         skip_for_player = true;
+                    } else if matches!(entry.phase, "running" | "player-grace")
+                        && tracker.take_exited(uid)
+                    {
+                        schedule_after_crash(entry, &cfg, now);
+                        crashed = true;
                     } else if let Some(next_ms) = entry.next_restart_at_ms {
                         if now >= next_ms {
                             entry.phase = "restarting";
@@ -396,6 +396,9 @@ async fn run_botting_session(
                             Some(now + (cfg.interval_minutes as i64 * 60_000));
                     }
                 }
+            }
+            if crashed {
+                emit_botting_status(&app);
             }
             if skip_for_player || !should_launch {
                 continue;
@@ -462,11 +465,15 @@ async fn run_botting_session(
                 &cfg.job_id,
                 &cfg.launch_data,
                 is_player,
+                &session,
             )
             .await;
             let now_after = now_ms();
             let launch_ok = launch_result.is_ok();
             let launch_error = launch_result.err();
+            if launch_error.is_some() && stop_flag.load(Ordering::SeqCst) {
+                break;
+            }
 
             if let Ok(mut map) = accounts.lock() {
                 if let Some(entry) = map.get_mut(&uid) {
@@ -476,6 +483,7 @@ async fn run_botting_session(
                         auth429_cooldowns.remove(&uid);
                         entry.retry_count = 0;
                         entry.last_error = None;
+                        entry.launched_at_ms = Some(now_after);
                         entry.player_grace_until_ms = None;
                         if is_player {
                             entry.is_player = true;
@@ -496,33 +504,15 @@ async fn run_botting_session(
                         entry.manual_restart_pending = false;
                         entry.manual_restart_keep_schedule = false;
                         entry.manual_restart_saved_next_restart_at_ms = None;
-                    } else {
-                        entry.retry_count = entry.retry_count.saturating_add(1);
-                        let mut delay = backoff_delay_seconds(
-                            cfg.retry_base_seconds,
-                            entry.retry_count,
-                            cfg.retry_max,
-                        ) as i64;
-                        let is_429 = launch_error
-                            .as_ref()
-                            .map(|e| is_429_related_error(e))
-                            .unwrap_or(false);
-                        if is_429 {
-                            delay = delay
-                                .max(45)
-                                .max((cfg.launch_delay_seconds as i64).saturating_mul(2));
-                            auth429_cooldowns.insert(
-                                uid,
-                                std::time::Instant::now()
-                                    + std::time::Duration::from_secs(delay as u64),
-                            );
-                        } else {
-                            auth429_cooldowns.remove(&uid);
-                        }
-                        entry.phase = "retry-backoff";
-                        entry.last_error = launch_error.clone();
-                        entry.next_restart_at_ms = Some(now_after + delay * 1000);
+                    } else if let Some(error) = launch_error.as_deref() {
                         entry.is_player = is_player;
+                        schedule_after_failure(
+                            entry,
+                            &mut auth429_cooldowns,
+                            &cfg,
+                            error,
+                            now_after,
+                        );
                     }
                 }
             }
@@ -543,12 +533,12 @@ async fn run_botting_session(
 
     let should_clear = BOTTING_MANAGER
         .get_session()
-        .map(|s| s.id == session_id)
+        .map(|s| s.id == session.id)
         .unwrap_or(false);
     if should_clear {
         BOTTING_MANAGER.replace_session(None);
     }
-    stopped_notify.notify_waiters();
+    session.stopped_notify.notify_waiters();
     let _ = app.emit("botting-stopped", serde_json::json!({}));
     emit_botting_status(&app);
 }
@@ -664,17 +654,17 @@ async fn start_botting_mode(
                 next_restart_at_ms: None,
                 player_grace_until_ms: None,
                 last_error: None,
+                launched_at_ms: None,
+                crash_streak: 0,
             },
         );
     }
 
-    let session_id = BOTTING_MANAGER.next_session_id();
-    let stop_flag = Arc::new(AtomicBool::new(false));
-    let stopped_notify = Arc::new(tokio::sync::Notify::new());
     let session = BottingSession {
-        id: session_id,
-        stop_flag: stop_flag.clone(),
-        stopped_notify: stopped_notify.clone(),
+        id: BOTTING_MANAGER.next_session_id(),
+        stop_flag: Arc::new(AtomicBool::new(false)),
+        close_on_stop: Arc::new(AtomicBool::new(false)),
+        stopped_notify: Arc::new(tokio::sync::Notify::new()),
         started_at_ms: now_ms(),
         config: Arc::new(Mutex::new(cfg)),
         accounts: Arc::new(Mutex::new(runtime_map)),
@@ -683,14 +673,7 @@ async fn start_botting_mode(
     BOTTING_MANAGER.replace_session(Some(session.clone()));
     emit_botting_status(&app);
 
-    tokio::spawn(run_botting_session(
-        app.clone(),
-        session_id,
-        stop_flag,
-        stopped_notify,
-        session.config.clone(),
-        session.accounts.clone(),
-    ));
+    tokio::spawn(run_botting_session(app.clone(), session));
 
     Ok(current_botting_status())
 }
@@ -715,23 +698,23 @@ async fn start_botting_mode(
 
 #[cfg(target_os = "windows")]
 #[tauri::command]
-fn stop_botting_mode(app: tauri::AppHandle, close_bot_accounts: bool) -> Result<(), String> {
-    let session = BOTTING_MANAGER.get_session();
-    if let Some(session) = session {
-        session.stop_flag.store(true, Ordering::Relaxed);
+async fn stop_botting_mode(app: tauri::AppHandle, close_bot_accounts: bool) -> Result<(), String> {
+    if let Some(session) = BOTTING_MANAGER.get_session() {
+        session
+            .close_on_stop
+            .store(close_bot_accounts, Ordering::SeqCst);
+        session.stop_flag.store(true, Ordering::SeqCst);
+        BOTTING_MANAGER.replace_session(None);
         if close_bot_accounts {
             let cfg = session.config.lock().map_err(|e| e.to_string())?.clone();
-            let tracker = platform::windows::tracker();
-            let keep_player_pids: Vec<u32> = cfg
-                .player_user_ids
-                .iter()
-                .filter_map(|uid| tracker.get_pid(*uid))
-                .collect();
-
-            let _ = platform::windows::kill_all_roblox_except(&keep_player_pids);
-            let _ = tracker.cleanup_dead_processes();
+            let mut closing = tokio::task::JoinSet::new();
+            for uid in cfg.user_ids {
+                if !cfg.player_user_ids.contains(&uid) {
+                    closing.spawn(platform::windows::tracker().kill_for_user_async(uid));
+                }
+            }
+            while closing.join_next().await.is_some() {}
         }
-        BOTTING_MANAGER.replace_session(None);
     }
     let _ = app.emit("botting-stopped", serde_json::json!({}));
     emit_botting_status(&app);
@@ -836,6 +819,8 @@ fn add_botting_accounts(
                 next_restart_at_ms,
                 player_grace_until_ms: None,
                 last_error: None,
+                launched_at_ms: None,
+                crash_streak: 0,
             },
         );
     }

@@ -323,12 +323,7 @@ async fn add_generated_account(
     app: &tauri::AppHandle,
     account: &GeneratedAccount,
     target_group: &str,
-    stop_flag: &std::sync::atomic::AtomicBool,
-) -> Result<Option<(i64, String)>, String> {
-    if stop_flag.load(std::sync::atomic::Ordering::Relaxed) {
-        return Ok(None);
-    }
-
+) -> Result<(i64, String), String> {
     let cookie = account.cookie.clone();
     let (user_id, username) = match api::auth::validate_cookie(&cookie).await {
         Ok(info) => (info.user_id, info.name),
@@ -337,10 +332,6 @@ async fn add_generated_account(
             _ => return Err(format!("Generated cookie failed validation: {}", e)),
         },
     };
-
-    if stop_flag.load(std::sync::atomic::Ordering::Relaxed) {
-        return Ok(None);
-    }
 
     let group = if target_group.trim().is_empty() {
         "Default".to_string()
@@ -355,7 +346,7 @@ async fn add_generated_account(
     let state = app.state::<AccountStore>();
     state.add(model)?;
 
-    Ok(Some((user_id, username)))
+    Ok((user_id, username))
 }
 
 async fn run_generator_session(
@@ -415,7 +406,9 @@ async fn run_generator_session(
         emit_generator_status(&app);
 
         let outcome = provider_generate(&client, &cfg, &api_key).await;
-        if stop_flag.load(std::sync::atomic::Ordering::Relaxed) {
+        if stop_flag.load(std::sync::atomic::Ordering::Relaxed)
+            && !matches!(outcome, GenerateOutcome::Account(_))
+        {
             break;
         }
 
@@ -424,8 +417,8 @@ async fn run_generator_session(
                 set_generator_runtime(&runtime, |r| r.phase = "adding".to_string());
                 emit_generator_status(&app);
 
-                match add_generated_account(&app, &account, &cfg.target_group, &stop_flag).await {
-                    Ok(Some((user_id, username))) => {
+                match add_generated_account(&app, &account, &cfg.target_group).await {
+                    Ok((user_id, username)) => {
                         consecutive_failures = 0;
                         let total = {
                             let mut total = 0;
@@ -454,9 +447,6 @@ async fn run_generator_session(
                             });
                             break;
                         }
-                    }
-                    Ok(None) => {
-                        break;
                     }
                     Err(e) => {
                         consecutive_failures += 1;

@@ -94,7 +94,7 @@ pub async fn get_robux(security_token: &str) -> Result<i64, String> {
     if !response.status().is_success() {
         let status = response.status().as_u16();
         let body = response.text().await.unwrap_or_default();
-        return Err(format!("Failed to get robux (status {}) {}", status, &body[..body.len().min(200)]));
+        return Err(format!("Failed to get robux (status {}) {}", status, body_snippet(&body)));
     }
 
     let body: serde_json::Value = response
@@ -323,7 +323,7 @@ pub async fn get_blocked_users(security_token: &str) -> Result<Vec<BlockedUser>,
     if !response.status().is_success() {
         let status = response.status().as_u16();
         let body = response.text().await.unwrap_or_default();
-        return Err(format!("Failed to get blocked users (status {}) {}", status, &body[..body.len().min(200)]));
+        return Err(format!("Failed to get blocked users (status {}) {}", status, body_snippet(&body)));
     }
 
     let body: serde_json::Value = response
@@ -464,7 +464,7 @@ pub async fn set_private_server_invite_privacy(security_token: &str, privacy: &s
         Ok(())
     } else {
         let body = response.text().await.unwrap_or_default();
-        Err(format!("Failed to set privacy: {}", &body[..body.len().min(200)]))
+        Err(format!("Failed to set privacy: {}", body_snippet(&body)))
     }
 }
 

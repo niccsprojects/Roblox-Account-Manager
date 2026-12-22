@@ -318,6 +318,7 @@ use platform::windows as client_platform;
 pub(crate) fn record_account_launch(state: &AccountStore, user_id: i64) -> Result<String, String> {
     let saved = state.modify(user_id, |account| {
         account.last_use = chrono::Utc::now();
+        account.valid = true;
         if account.browser_tracker_id.trim().is_empty() {
             account.browser_tracker_id = client_platform::generate_browser_tracker_id();
         }
@@ -326,6 +327,65 @@ pub(crate) fn record_account_launch(state: &AccountStore, user_id: i64) -> Resul
         eprintln!("Warning: Failed to save last use for {}: {}", user_id, error);
     }
     Ok(get_account(state, user_id)?.browser_tracker_id.trim().to_string())
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LaunchFailure {
+    user_id: i64,
+    error: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize, Default)]
+struct LaunchReport {
+    launched: u32,
+    cancelled: bool,
+    failed: Vec<LaunchFailure>,
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+impl LaunchReport {
+    fn fail(&mut self, user_id: i64, error: impl Into<String>) {
+        self.failed.push(LaunchFailure {
+            user_id,
+            error: error.into(),
+        });
+    }
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+const LAUNCH_RETRY_PAUSE: std::time::Duration = std::time::Duration::from_secs(2);
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+const CLIENT_SETTLE_TIME: std::time::Duration = std::time::Duration::from_secs(4);
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+async fn pause_launch(duration: std::time::Duration) {
+    let deadline = std::time::Instant::now() + duration;
+    while !client_platform::tracker().is_launch_cancelled() {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        if left.is_zero() {
+            break;
+        }
+        tokio::time::sleep(left.min(std::time::Duration::from_millis(250))).await;
+    }
+}
+
+#[cfg(target_os = "windows")]
+async fn wait_for_client_window(pid: Option<u32>) {
+    use platform::windows;
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    while let Some(pid) = pid {
+        if windows::find_main_window(pid).is_some()
+            || !windows::get_roblox_pids().contains(&pid)
+            || windows::tracker().is_launch_cancelled()
+            || std::time::Instant::now() >= deadline
+        {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+    pause_launch(CLIENT_SETTLE_TIME).await;
 }
 
 #[derive(Debug, Clone, serde::Serialize, Default)]
@@ -500,6 +560,8 @@ struct BottingAccountRuntime {
     next_restart_at_ms: Option<i64>,
     player_grace_until_ms: Option<i64>,
     last_error: Option<String>,
+    launched_at_ms: Option<i64>,
+    crash_streak: u32,
 }
 
 #[cfg(target_os = "windows")]
@@ -507,6 +569,7 @@ struct BottingAccountRuntime {
 struct BottingSession {
     id: u64,
     stop_flag: Arc<AtomicBool>,
+    close_on_stop: Arc<AtomicBool>,
     stopped_notify: Arc<tokio::sync::Notify>,
     started_at_ms: i64,
     config: Arc<Mutex<BottingConfig>>,
@@ -791,6 +854,62 @@ fn backoff_delay_seconds(base: u64, retry_count: u32, retry_max: u32) -> u64 {
 }
 
 #[cfg(target_os = "windows")]
+const CRASH_LOOP_WINDOW_MS: i64 = 5 * 60_000;
+
+#[cfg(target_os = "windows")]
+fn schedule_after_crash(entry: &mut BottingAccountRuntime, cfg: &BottingConfig, now: i64) {
+    let crashed_early = entry
+        .launched_at_ms
+        .is_some_and(|at| now - at < CRASH_LOOP_WINDOW_MS);
+    entry.crash_streak = if crashed_early {
+        entry.crash_streak.saturating_add(1)
+    } else {
+        1
+    };
+    let delay = backoff_delay_seconds(cfg.retry_base_seconds, entry.crash_streak, cfg.retry_max)
+        .max(cfg.launch_delay_seconds);
+    entry.phase = "retry-backoff";
+    entry.last_error = Some("Roblox closed unexpectedly".into());
+    entry.player_grace_until_ms = None;
+    entry.next_restart_at_ms = Some(now + delay as i64 * 1000);
+}
+
+#[cfg(target_os = "windows")]
+fn schedule_after_failure(
+    entry: &mut BottingAccountRuntime,
+    cooldowns: &mut HashMap<i64, std::time::Instant>,
+    cfg: &BottingConfig,
+    error: &str,
+    now: i64,
+) {
+    entry.retry_count = entry.retry_count.saturating_add(1);
+    entry.last_error = Some(error.to_string());
+    if error.contains(&session_relogin_error()) && !entry.is_player {
+        cooldowns.remove(&entry.user_id);
+        entry.disconnected = true;
+        entry.phase = "disconnected";
+        entry.next_restart_at_ms = None;
+        return;
+    }
+
+    let mut delay =
+        backoff_delay_seconds(cfg.retry_base_seconds, entry.retry_count, cfg.retry_max);
+    if is_429_related_error(error) {
+        delay = delay
+            .max(45)
+            .max(cfg.launch_delay_seconds.saturating_mul(2));
+        cooldowns.insert(
+            entry.user_id,
+            std::time::Instant::now() + std::time::Duration::from_secs(delay),
+        );
+    } else {
+        cooldowns.remove(&entry.user_id);
+    }
+    entry.phase = "retry-backoff";
+    entry.next_restart_at_ms = Some(now + delay as i64 * 1000);
+}
+
+#[cfg(target_os = "windows")]
 async fn wait_for_launch_slot(
     last_launch_at: &mut Option<std::time::Instant>,
     launch_delay_seconds: u64,
@@ -920,5 +1039,80 @@ mod record_launch_tests {
         assert!(record_account_launch(&store, 7).is_err());
 
         let _ = std::fs::remove_file(path);
+    }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod botting_schedule_tests {
+    use super::*;
+
+    fn config() -> BottingConfig {
+        BottingConfig {
+            user_ids: vec![1, 2],
+            place_id: 1,
+            job_id: String::new(),
+            launch_data: String::new(),
+            player_user_ids: HashSet::new(),
+            interval_minutes: 19,
+            launch_delay_seconds: 20,
+            retry_max: 6,
+            retry_base_seconds: 8,
+            player_grace_minutes: 15,
+        }
+    }
+
+    fn running(is_player: bool) -> BottingAccountRuntime {
+        BottingAccountRuntime {
+            user_id: 1,
+            is_player,
+            disconnected: false,
+            manual_restart_pending: false,
+            manual_restart_keep_schedule: false,
+            manual_restart_saved_next_restart_at_ms: None,
+            phase: "running",
+            retry_count: 0,
+            next_restart_at_ms: Some(10_000_000),
+            player_grace_until_ms: None,
+            last_error: None,
+            launched_at_ms: Some(0),
+            crash_streak: 0,
+        }
+    }
+
+    #[test]
+    fn a_crashed_client_is_relaunched_soon_and_slower_when_it_keeps_crashing() {
+        let mut entry = running(false);
+        schedule_after_crash(&mut entry, &config(), 600_000);
+        assert_eq!(entry.next_restart_at_ms, Some(620_000));
+
+        let mut waits = Vec::new();
+        for _ in 0..8 {
+            entry.launched_at_ms = Some(1_000_000);
+            schedule_after_crash(&mut entry, &config(), 1_010_000);
+            waits.push(entry.next_restart_at_ms.unwrap() - 1_010_000);
+        }
+        assert!(waits.windows(2).all(|pair| pair[0] <= pair[1]));
+        assert_eq!(*waits.last().unwrap(), 300_000);
+
+        entry.launched_at_ms = Some(2_000_000);
+        schedule_after_crash(&mut entry, &config(), 3_000_000);
+        assert_eq!(entry.next_restart_at_ms, Some(3_020_000));
+    }
+
+    #[test]
+    fn an_account_that_needs_a_new_login_leaves_the_loop() {
+        let mut cooldowns = HashMap::new();
+        let mut entry = running(false);
+        let error = format!("Failed to get auth ticket for launch: {}", session_relogin_error());
+        schedule_after_failure(&mut entry, &mut cooldowns, &config(), &error, 0);
+        assert!(entry.disconnected);
+        assert_eq!(entry.next_restart_at_ms, None);
+        assert_eq!(entry.last_error, Some(error));
+
+        let mut entry = running(false);
+        schedule_after_failure(&mut entry, &mut cooldowns, &config(), "status 429", 0);
+        assert!(!entry.disconnected);
+        assert_eq!(entry.next_restart_at_ms, Some(45_000));
+        assert!(cooldowns.contains_key(&1));
     }
 }

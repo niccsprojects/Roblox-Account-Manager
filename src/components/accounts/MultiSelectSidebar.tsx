@@ -296,6 +296,13 @@ export function MultiSelectSidebar() {
                     total: store.launchProgress.total,
                   })}
                 </span>
+                <button
+                  type="button"
+                  onClick={() => void store.cancelLaunch()}
+                  className="theme-muted ml-auto hover:text-[var(--panel-fg)] transition-colors"
+                >
+                  {t("Stop")}
+                </button>
               </div>
             </div>
           )}

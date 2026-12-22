@@ -319,7 +319,7 @@ pub async fn search_games(security_token: Option<&str>, keyword: &str, _start: i
         if !response.status().is_success() {
             let status = response.status().as_u16();
             let body = response.text().await.unwrap_or_default();
-            return Err(format!("Failed to get games (status {}) {}", status, &body[..body.len().min(200)]));
+            return Err(format!("Failed to get games (status {}) {}", status, body_snippet(&body)));
         }
 
         return response.json().await.map_err(|e| format!("Failed to parse: {}", e));
@@ -342,7 +342,7 @@ pub async fn search_games(security_token: Option<&str>, keyword: &str, _start: i
     if !response.status().is_success() {
         let status = response.status().as_u16();
         let body = response.text().await.unwrap_or_default();
-        return Err(format!("Failed to search games (status {}) {}", status, &body[..body.len().min(200)]));
+        return Err(format!("Failed to search games (status {}) {}", status, body_snippet(&body)));
     }
 
     response.json().await.map_err(|e| format!("Failed to parse: {}", e))

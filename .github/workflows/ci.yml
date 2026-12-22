@@ -51,3 +51,6 @@ jobs:
 
       - name: Check Rust backend (standard build)
         run: cargo check --manifest-path src-tauri/Cargo.toml --locked --no-default-features
+
+      - name: Run Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked

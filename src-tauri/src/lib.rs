@@ -38,6 +38,7 @@ include!("commands/launch_slot.rs");
 include!("commands/botting.rs");
 include!("commands/generators.rs");
 include!("commands/launch.rs");
+include!("commands/quit.rs");
 include!("commands/window_arrange.rs");
 include!("commands/afk.rs");
 include!("commands/scheduled_close.rs");
@@ -219,15 +220,11 @@ pub fn run() {
                 .menu(&menu)
                 .on_menu_event(
                     |app: &AppHandle<Wry>, event: MenuEvent| match event.id().as_ref() {
-                        "show" => {
-                            if let Some(w) = app.get_webview_window("main") {
-                                let _ = w.show();
-                                let _ = w.unminimize();
-                                let _ = w.set_focus();
-                            }
-                        }
+                        "show" => show_main_window(app),
                         "quit" => {
-                            app.exit(0);
+                            if may_quit(app) {
+                                app.exit(0);
+                            }
                         }
                         _ => {}
                     },
@@ -239,12 +236,7 @@ pub fn run() {
                         ..
                     } = event
                     {
-                        let app = tray.app_handle();
-                        if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.show();
-                            let _ = w.unminimize();
-                            let _ = w.set_focus();
-                        }
+                        show_main_window(tray.app_handle());
                     }
                 })
                 .build(app)?;
@@ -290,6 +282,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             frontend_ready,
+            answer_quit,
             get_platform_capabilities,
             data::accounts::get_accounts,
             data::accounts::save_accounts,
@@ -372,7 +365,6 @@ pub fn run() {
             launch_roblox,
             launch_multiple,
             cancel_launch,
-            next_account,
             start_botting_mode,
             stop_botting_mode,
             get_botting_mode_status,
@@ -452,6 +444,21 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| match event {
+            tauri::RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::CloseRequested { api, .. },
+                ..
+            } if label == "main" => {
+                let settings = app.state::<SettingsStore>();
+                if settings.get_bool("General", "MinimizeToTray") {
+                    api.prevent_close();
+                    if let Some(window) = app.get_webview_window("main") {
+                        let _ = window.hide();
+                    }
+                } else if !may_quit(app) {
+                    api.prevent_close();
+                }
+            }
             tauri::RunEvent::ExitRequested { .. } => {
                 #[cfg(target_os = "windows")]
                 cleanup_multi_roblox_on_exit(app);

@@ -52,6 +52,22 @@ pub fn set_window_position(hwnd: HWND, x: i32, y: i32, w: i32, h: i32) -> bool {
     unsafe { MoveWindow(hwnd, x, y, w, h, 1) != 0 }
 }
 
+fn is_on_a_monitor(x: i32, y: i32, w: i32, h: i32) -> bool {
+    use windows_sys::Win32::Graphics::Gdi::{MonitorFromRect, MONITOR_DEFAULTTONULL};
+
+    let title_bar = RECT {
+        left: x,
+        top: y,
+        right: x.saturating_add(w),
+        bottom: y.saturating_add(h.min(40)),
+    };
+    unsafe { !MonitorFromRect(&title_bar, MONITOR_DEFAULTTONULL).is_null() }
+}
+
+pub fn restore_window_position(hwnd: HWND, x: i32, y: i32, w: i32, h: i32) -> bool {
+    w > 0 && h > 0 && is_on_a_monitor(x, y, w, h) && set_window_position(hwnd, x, y, w, h)
+}
+
 pub fn minimize_window(hwnd: HWND) -> bool {
     unsafe { ShowWindow(hwnd, SW_MINIMIZE) != 0 }
 }
@@ -139,5 +155,18 @@ pub fn get_process_memory_mb(pid: u32) -> Option<u64> {
         } else {
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod windowing_tests {
+    use super::*;
+
+    #[test]
+    fn a_position_outside_every_monitor_is_not_restored() {
+        assert!(is_on_a_monitor(0, 0, 800, 600));
+        assert!(!is_on_a_monitor(-32000, -32000, 160, 28));
+        assert!(!is_on_a_monitor(100_000, 0, 800, 600));
+        assert!(!restore_window_position(std::ptr::null_mut(), 0, 0, 0, 0));
     }
 }
