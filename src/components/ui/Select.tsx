@@ -67,7 +67,7 @@ export function Select({ value, options, onChange, className = "", disabled = fa
               className={({ selected, highlighted }) =>
                 `w-full text-left px-2.5 py-1.5 text-xs cursor-default outline-none transition-colors ${
                   selected
-                    ? "text-[var(--accent-color)] bg-[var(--textboxes-bg)]"
+                    ? "bg-[var(--textboxes-bg)] text-[var(--textboxes-fg)] outline -outline-offset-1 outline-[var(--accent-color)]"
                     : highlighted
                       ? "text-zinc-300 bg-[var(--row-hover)]"
                       : "text-zinc-300"

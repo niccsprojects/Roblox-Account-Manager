@@ -11,7 +11,7 @@ export function Toolbar() {
   const t = useTr();
   const store = useStore();
   const prompt = usePrompt();
-  const activeToggleStyle = "border theme-accent-border bg-[var(--textboxes-bg)] text-[var(--panel-fg)]";
+  const activeToggleStyle = "border theme-accent-border bg-[var(--textboxes-bg)] text-[var(--textboxes-fg)]";
 
   function handleBrowserLogin() {
     store.openLoginBrowser();
