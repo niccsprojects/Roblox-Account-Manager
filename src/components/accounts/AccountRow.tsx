@@ -7,13 +7,7 @@ import type { Account } from "../../types";
 import { timeAgo, getFreshnessColor } from "../../types";
 import { Tooltip } from "../ui/Tooltip";
 import { useTr } from "../../i18n/text";
-
-function maskName(name: string, previewLetters: number): string {
-  if (previewLetters > 0 && previewLetters < name.length) {
-    return name.slice(0, previewLetters) + "********";
-  }
-  return "************";
-}
+import { maskName } from "../../utils/names";
 
 export function AccountRow({ account }: { account: Account }) {
   const { reorderMode } = useStore();

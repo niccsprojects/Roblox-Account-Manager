@@ -351,6 +351,12 @@ impl LaunchReport {
             error: error.into(),
         });
     }
+
+    fn fail_all(&mut self, user_ids: &[i64], error: &str) {
+        for &user_id in user_ids {
+            self.fail(user_id, error);
+        }
+    }
 }
 
 #[cfg(any(target_os = "windows", target_os = "macos"))]
