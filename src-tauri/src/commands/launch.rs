@@ -524,7 +524,7 @@ async fn launch_multiple(
 
         if multi_rbx {
             if let Err(err) = ensure_multi_roblox_enabled(auto_close_multi_conflicts).await {
-                report.fail(uid, err);
+                report.fail_all(&user_ids[i..], &err);
                 break;
             }
         } else {
@@ -790,7 +790,7 @@ async fn launch_multiple(
                     })
                 });
                 if let Err(err) = enabled {
-                    report.fail(uid, err);
+                    report.fail_all(&user_ids[i..], &err);
                     break;
                 }
             } else {

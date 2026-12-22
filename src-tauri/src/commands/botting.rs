@@ -181,7 +181,11 @@ async fn launch_account_for_cycle(
     };
 
     tracker.track_with_version(user_id, pid, browser_tracker_id, resolved_version_id.clone());
-    if stopped() && !is_player && session.close_on_stop.load(Ordering::SeqCst) {
+    let is_main = session
+        .config
+        .lock()
+        .map_or(is_player, |cfg| cfg.player_user_ids.contains(&user_id));
+    if stopped() && !is_main && session.close_on_stop.load(Ordering::SeqCst) {
         let _ = tracker.kill_for_user_async(user_id).await;
         return Err(BOTTING_STOPPED.into());
     }
@@ -383,7 +387,7 @@ async fn run_botting_session(app: tauri::AppHandle, session: BottingSession) {
                     } else if matches!(entry.phase, "running" | "player-grace")
                         && tracker.take_exited(uid)
                     {
-                        schedule_after_crash(entry, &cfg, now);
+                        schedule_after_crash(entry, &cfg, now_ms());
                         crashed = true;
                     } else if let Some(next_ms) = entry.next_restart_at_ms {
                         if now >= next_ms {

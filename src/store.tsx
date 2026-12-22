@@ -1,3 +1,4 @@
+import { maskName } from "./utils/names";
 import {
   createContext,
   useContext,
@@ -1258,9 +1259,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await launch();
     } catch (e) {
       clearSingle();
+      await loadAccounts().catch(() => {});
       setError(String(e));
       setActionStatusMessage(tr("Launch failed: {{error}}", { error: String(e) }), "error", 5000);
-      void loadAccounts().catch(() => {});
       throw e;
     }
 
@@ -1274,7 +1275,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   function accountDisplayName(userId: number): string {
     const launchAccount = accounts.find((a) => a.UserID === userId);
-    return launchAccount?.Alias || launchAccount?.Username || String(userId);
+    const name = launchAccount?.Alias || launchAccount?.Username || String(userId);
+    return hideUsernames ? maskName(name, hiddenNameLetters) : name;
   }
 
   async function launchFollow(userId: number, target: FollowTarget) {
