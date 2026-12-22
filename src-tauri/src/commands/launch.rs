@@ -29,59 +29,19 @@ async fn launch_roblox(
         .and_then(|a| a.fields.get("RobloxVersion").cloned())
         .filter(|v| !v.trim().is_empty());
 
-    let (mut resolved_base_path, resolved_version_id) =
-        windows::resolve_roblox_install_path(account_version_override.as_deref(), &settings, &versions)?;
+    let (mut resolved_base_path, resolved_version_id) = install_path_or_reinstall(
+        windows::resolve_roblox_install_path(account_version_override.as_deref(), &settings, &versions),
+        isolation_reinstalls_roblox(&settings),
+    )?;
     let isolation_will_wipe_install = settings
         .get_string("Isolation", "Mode")
         .eq_ignore_ascii_case("Full")
         && resolved_version_id.is_none();
-    let reinstall_roblox = isolation_will_wipe_install
-        && settings.get_string("Isolation", "ReinstallRoblox") != "false";
-
-    let pristine = if reinstall_roblox {
-        match windows::ensure_pristine_roblox(&app).await {
-            Ok(p) => Some(p),
-            Err(e) => {
-                let _ = app.emit(
-                    "isolation-progress",
-                    serde_json::json!({ "stage": "reinstall-failed", "message": e, "pathsCleaned": 0, "bytesFreed": 0, "finished": false }),
-                );
-                None
-            }
-        }
-    } else {
-        None
-    };
-
-    if let Some(report) = run_pre_launch_isolation(&app, &settings).await? {
-        let _ = app.emit("isolation-report", &report);
-        if windows::has_pending_fast_flags() {
-            tokio::spawn(apply_pending_fast_flags_when_ready(
-                std::time::Duration::from_secs(240),
-            ));
-        }
-    }
-
-    let mut reinstalled = false;
-    if let Some(p) = pristine {
-        match tauri::async_runtime::spawn_blocking(move || windows::swap_in_standard_roblox(&p)).await {
-            Ok(Ok(fresh)) => {
-                resolved_base_path = fresh;
-                reinstalled = true;
-            }
-            Ok(Err(e)) => {
-                let _ = app.emit(
-                    "isolation-progress",
-                    serde_json::json!({ "stage": "reinstall-failed", "message": e, "pathsCleaned": 0, "bytesFreed": 0, "finished": false }),
-                );
-            }
-            Err(e) => {
-                let _ = app.emit(
-                    "isolation-progress",
-                    serde_json::json!({ "stage": "reinstall-failed", "message": format!("Reinstall task panicked: {}", e), "pathsCleaned": 0, "bytesFreed": 0, "finished": false }),
-                );
-            }
-        }
+    let reinstall_roblox = isolation_will_wipe_install && isolation_reinstalls_roblox(&settings);
+    let fresh_path = isolate_and_reinstall_roblox(&app, &settings, reinstall_roblox).await?;
+    let reinstalled = fresh_path.is_some();
+    if let Some(fresh) = fresh_path {
+        resolved_base_path = fresh;
     }
 
     let slow_bootstrap = isolation_will_wipe_install && !reinstalled;
@@ -459,56 +419,9 @@ async fn launch_multiple(
     let start_minimized = settings.get_bool("General", "StartRobloxMinimized");
     let mut last_launched_pid: Option<u32> = None;
 
-    let reinstall_roblox = settings
-        .get_string("Isolation", "Mode")
-        .eq_ignore_ascii_case("Full")
-        && settings.get_string("Isolation", "ReinstallRoblox") != "false";
-    let pristine = if reinstall_roblox {
-        match windows::ensure_pristine_roblox(&app).await {
-            Ok(p) => Some(p),
-            Err(e) => {
-                let _ = app.emit(
-                    "isolation-progress",
-                    serde_json::json!({ "stage": "reinstall-failed", "message": e, "pathsCleaned": 0, "bytesFreed": 0, "finished": false }),
-                );
-                None
-            }
-        }
-    } else {
-        None
-    };
-
-    if let Some(report) = run_pre_launch_isolation(&app, &settings).await? {
-        let _ = app.emit("isolation-report", &report);
-        if windows::has_pending_fast_flags() {
-            tokio::spawn(apply_pending_fast_flags_when_ready(
-                std::time::Duration::from_secs(240),
-            ));
-        }
-    }
-
-    let mut reinstalled = false;
-    let mut fresh_standard_path: Option<String> = None;
-    if let Some(p) = pristine {
-        match tauri::async_runtime::spawn_blocking(move || windows::swap_in_standard_roblox(&p)).await {
-            Ok(Ok(fresh)) => {
-                reinstalled = true;
-                fresh_standard_path = Some(fresh);
-            }
-            Ok(Err(e)) => {
-                let _ = app.emit(
-                    "isolation-progress",
-                    serde_json::json!({ "stage": "reinstall-failed", "message": e, "pathsCleaned": 0, "bytesFreed": 0, "finished": false }),
-                );
-            }
-            Err(e) => {
-                let _ = app.emit(
-                    "isolation-progress",
-                    serde_json::json!({ "stage": "reinstall-failed", "message": format!("Reinstall task panicked: {}", e), "pathsCleaned": 0, "bytesFreed": 0, "finished": false }),
-                );
-            }
-        }
-    }
+    let fresh_standard_path =
+        isolate_and_reinstall_roblox(&app, &settings, isolation_reinstalls_roblox(&settings)).await?;
+    let reinstalled = fresh_standard_path.is_some();
 
     let accounts = state.get_all()?;
 

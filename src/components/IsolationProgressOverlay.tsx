@@ -12,7 +12,7 @@ interface IsolationProgress {
 }
 
 const ELEVATION_STAGES = new Set(["requesting-elevation"]);
-const ERROR_STAGES = new Set(["spoof-failed", "skipped"]);
+const ERROR_STAGES = new Set(["spoof-failed", "skipped", "reinstall-failed"]);
 const HIDE_AFTER_MS = 2500;
 
 function formatBytes(bytes: number): string {
