@@ -1,5 +1,5 @@
+#[path = "../src/data"]
 mod data {
-    #[path = "../../src/data/atomic_file.rs"]
     pub mod atomic_file;
 }
 
