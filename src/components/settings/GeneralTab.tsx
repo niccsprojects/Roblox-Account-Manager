@@ -289,7 +289,9 @@ export function GeneralTab({ s }: { s: UseSettingsReturn }) {
             <div className="min-w-0">
               <div className="text-[13px] text-zinc-200">{t("Bundled Browser")}</div>
               <div className="mt-0.5 text-[11px] text-zinc-500">
-                {browserReady === true
+                {browserEngine !== "bundled" && installedBrowsers?.length
+                  ? t("Only used when you select the bundled browser above")
+                  : browserReady === true
                   ? t("Chrome for Testing is installed and used for browser logins")
                   : browserReady === false
                     ? t("Not installed yet. Downloads automatically on first browser login, or download it now")

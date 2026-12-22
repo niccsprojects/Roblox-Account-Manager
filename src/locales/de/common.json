@@ -919,5 +919,6 @@
   "RAM only writes this account's cookie into that profile and reads nothing back.": "RAM schreibt nur das Cookie dieses Kontos in dieses Profil und liest nichts zurück.",
   "Use bundled instead": "Stattdessen mitgelieferten verwenden",
   "Installed browser": "Installierter Browser",
-  "No Chrome, Edge, Brave or Helium installation found, the bundled browser is used": "Keine Installation von Chrome, Edge, Brave oder Helium gefunden, der mitgelieferte Browser wird verwendet"
+  "No Chrome, Edge, Brave or Helium installation found, the bundled browser is used": "Keine Installation von Chrome, Edge, Brave oder Helium gefunden, der mitgelieferte Browser wird verwendet",
+  "Only used when you select the bundled browser above": "Wird nur verwendet, wenn du oben den mitgelieferten Browser auswählst"
 }
