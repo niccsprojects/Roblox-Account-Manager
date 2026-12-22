@@ -72,7 +72,7 @@ impl ProcessTracker {
 
     pub fn kill_for_user(&self, user_id: i64) -> bool {
         if let Some(pid) = self.get_pid(user_id) {
-            let result = kill_process(pid).is_ok();
+            let result = get_roblox_pids().contains(&pid) && kill_process(pid).is_ok();
             self.untrack(user_id);
             result
         } else {

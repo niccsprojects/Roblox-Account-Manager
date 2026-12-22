@@ -133,6 +133,75 @@ pub(crate) async fn run_pre_launch_isolation(
 }
 
 #[cfg(target_os = "windows")]
+fn isolation_reinstalls_roblox(settings: &SettingsStore) -> bool {
+    settings
+        .get_string("Isolation", "Mode")
+        .eq_ignore_ascii_case("Full")
+        && settings.get_string("Isolation", "ReinstallRoblox") != "false"
+}
+
+#[cfg(target_os = "windows")]
+fn install_path_or_reinstall(
+    resolved: Result<(String, Option<String>), String>,
+    reinstalls_roblox: bool,
+) -> Result<(String, Option<String>), String> {
+    match resolved {
+        Err(_) if reinstalls_roblox => Ok((String::new(), None)),
+        other => other,
+    }
+}
+
+#[cfg(target_os = "windows")]
+async fn isolate_and_reinstall_roblox(
+    app: &tauri::AppHandle,
+    settings: &SettingsStore,
+    reinstall_roblox: bool,
+) -> Result<Option<String>, String> {
+    use platform::windows;
+
+    let pristine = if reinstall_roblox {
+        Some(windows::ensure_pristine_roblox(app).await.map_err(|e| {
+            format!(
+                "Could not download a clean Roblox copy, so your current installation was left untouched. Try again later or turn off \"Reinstall Roblox after wipe\" in the Isolation settings. ({})",
+                e
+            )
+        })?)
+    } else {
+        None
+    };
+
+    if let Some(report) = run_pre_launch_isolation(app, settings).await? {
+        let _ = app.emit("isolation-report", &report);
+        if windows::has_pending_fast_flags() {
+            tokio::spawn(apply_pending_fast_flags_when_ready(
+                std::time::Duration::from_secs(240),
+            ));
+        }
+    }
+
+    let Some(pristine) = pristine else {
+        return Ok(None);
+    };
+    let swapped =
+        tauri::async_runtime::spawn_blocking(move || windows::swap_in_standard_roblox(&pristine))
+            .await
+            .unwrap_or_else(|e| Err(format!("Reinstall task panicked: {}", e)));
+    match swapped {
+        Ok(fresh) => Ok(Some(fresh)),
+        Err(e) => {
+            let _ = app.emit(
+                "isolation-progress",
+                serde_json::json!({ "stage": "reinstall-failed", "message": e, "pathsCleaned": 0, "bytesFreed": 0, "finished": true }),
+            );
+            windows::get_roblox_path().map_err(|_| {
+                format!("Roblox could not be reinstalled. Launch again to retry. ({})", e)
+            })?;
+            Ok(None)
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
 pub(crate) async fn apply_pending_fast_flags_when_ready(timeout: std::time::Duration) {
     let Some(local) = std::env::var_os("LOCALAPPDATA") else {
         return;
@@ -382,5 +451,23 @@ fn isolation_dry_run(
             preserve_basic_settings,
         );
         Err("Available on Windows only".into())
+    }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod reinstall_tests {
+    use super::*;
+
+    #[test]
+    fn missing_roblox_only_passes_when_it_gets_reinstalled() {
+        let missing = || Err("Roblox installation not found".to_string());
+        assert_eq!(
+            install_path_or_reinstall(missing(), true),
+            Ok((String::new(), None))
+        );
+        assert_eq!(install_path_or_reinstall(missing(), false), missing());
+
+        let found = Ok(("C:/Roblox".to_string(), Some("LIVE:version-1".to_string())));
+        assert_eq!(install_path_or_reinstall(found.clone(), true), found);
     }
 }

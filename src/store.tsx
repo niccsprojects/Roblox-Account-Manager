@@ -324,8 +324,9 @@ export interface StoreValue {
   setError: (e: string | null) => void;
   needsPassword: boolean;
   unlocking: boolean;
-  unlock: (password: string) => Promise<void>;
+  unlock: (password: string) => Promise<boolean>;
   retryAutoUnlock: () => Promise<boolean>;
+  restoreVaultBackup: (password: string | null) => Promise<void>;
   encryptionSetupOpen: boolean;
   encryptionSetupMode: "firstRun" | "settings";
   accountsEncrypted: boolean | null;
@@ -384,6 +385,7 @@ export interface StoreValue {
     body: string;
     releaseChannel: UpdaterReleaseChannel;
     featureChannel: UpdaterFeatureChannel;
+    portable: boolean;
   } | null;
   updateDialogOpen: boolean;
   setUpdateDialogOpen: (open: boolean) => void;
@@ -503,6 +505,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     body: string;
     releaseChannel: UpdaterReleaseChannel;
     featureChannel: UpdaterFeatureChannel;
+    portable: boolean;
   } | null>(null);
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
   const [browserNotice, setBrowserNotice] = useState<{ userId: number; browserName: string } | null>(null);
@@ -1914,11 +1917,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     refreshEncryptionState,
   ]);
 
-  async function unlock(password: string) {
+  async function unlock(password: string): Promise<boolean> {
     setUnlocking(true);
     setError(null);
     try {
       await invoke("unlock_accounts", { password });
+      setNeedsPassword(false);
+      await loadAccounts();
+      await refreshEncryptionState();
+      return true;
+    } catch (e) {
+      setError(String(e));
+      return false;
+    } finally {
+      setUnlocking(false);
+    }
+  }
+
+  async function restoreVaultBackup(password: string | null) {
+    setUnlocking(true);
+    setError(null);
+    try {
+      await invoke("restore_vault_backup", { password });
       setNeedsPassword(false);
       await loadAccounts();
       await refreshEncryptionState();
@@ -2507,6 +2527,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         body: string;
         releaseChannel: UpdaterReleaseChannel;
         featureChannel: UpdaterFeatureChannel;
+        portable: boolean;
       } | null>("check_for_updates_with_channels", {
         releaseChannel,
         featureChannel,
@@ -2531,6 +2552,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         body: update.body ?? "",
         releaseChannel: resolvedReleaseChannel,
         featureChannel: resolvedFeatureChannel,
+        portable: update.portable,
       });
       setUpdateDialogOpen(true);
     } catch (e) {
@@ -2575,6 +2597,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       body: previewBody,
       releaseChannel: "beta",
       featureChannel: "standard",
+      portable: false,
     });
     setUpdateDialogOpen(true);
   }, []);
@@ -2684,6 +2707,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     unlocking,
     unlock,
     retryAutoUnlock,
+    restoreVaultBackup,
     encryptionSetupOpen,
     encryptionSetupMode,
     accountsEncrypted,

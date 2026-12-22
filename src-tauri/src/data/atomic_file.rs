@@ -49,7 +49,7 @@ pub fn replace(src: &Path, dst: &Path) -> Result<(), String> {
     fs::rename(src, dst).map_err(|e| format!("Failed to replace {}: {}", dst.display(), e))
 }
 
-fn write_and_swap(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub fn write_without_backup(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let tmp = with_suffix(path, ".tmp");
     let written = File::create(&tmp).and_then(|mut file| {
         file.write_all(bytes)?;
@@ -67,10 +67,12 @@ fn write_and_swap(path: &Path, bytes: &[u8]) -> Result<(), String> {
 pub fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if let Ok(previous) = fs::read(path) {
         if !previous.is_empty() && previous != bytes {
-            write_and_swap(&backup_path(path), &previous)?;
+            if let Err(e) = write_without_backup(&backup_path(path), &previous) {
+                eprintln!("Could not back up {}: {}", path.display(), e);
+            }
         }
     }
-    write_and_swap(path, bytes)
+    write_without_backup(path, bytes)
 }
 
 pub fn read_or_restore(path: &Path) -> std::io::Result<Vec<u8>> {
@@ -83,7 +85,7 @@ pub fn read_or_restore(path: &Path) -> std::io::Result<Vec<u8>> {
         return Ok(data);
     }
     eprintln!("Restored {} from its backup because it was empty", path.display());
-    let _ = write_and_swap(path, &backup);
+    let _ = write_without_backup(path, &backup);
     Ok(backup)
 }
 

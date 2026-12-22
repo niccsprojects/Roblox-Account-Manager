@@ -16,6 +16,13 @@ pub struct OldAccountImportSummary {
     pub skipped: usize,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultBackup {
+    pub accounts: usize,
+    pub saved_at: DateTime<Utc>,
+}
+
 const IMPORT_PASSWORD_REQUIRED: &str = "IMPORT_PASSWORD_REQUIRED";
 
 impl AccountStore {
@@ -52,7 +59,7 @@ impl AccountStore {
             return Ok(false);
         }
 
-        let data = atomic_file::read_or_restore(&self.file_path)
+        let data = fs::read(&self.file_path)
             .map_err(|e| format!("Failed to read account file: {}", e))?;
 
         Ok(crypto::is_encrypted(&data))
@@ -70,11 +77,11 @@ impl AccountStore {
             return Ok(false);
         }
 
-        let data = atomic_file::read_or_restore(&self.file_path)
+        let data = fs::read(&self.file_path)
             .map_err(|e| format!("Failed to read account file: {}", e))?;
 
-        if data.is_empty() || !crypto::is_encrypted(&data) {
-            return Ok(false);
+        if !crypto::is_encrypted(&data) {
+            return Ok(self.has_backup() && !Self::is_readable_plain(&data));
         }
 
         let key_path = self.key_file_path();
@@ -107,9 +114,6 @@ impl AccountStore {
         }
 
         let Some(decrypted) = decrypted else {
-            if self.restore_damaged_vault(master_hash.as_ref())? {
-                return self.needs_password(recovery_hashes);
-            }
             return Ok(true);
         };
 
@@ -171,19 +175,78 @@ impl AccountStore {
         Ok(false)
     }
 
-    fn restore_damaged_vault(&self, master_hash: Option<&Vec<u8>>) -> Result<bool, String> {
-        let Some(hash) = master_hash else {
-            return Ok(false);
+    fn has_backup(&self) -> bool {
+        fs::metadata(atomic_file::backup_path(&self.file_path)).is_ok_and(|m| m.len() > 0)
+    }
+
+    fn is_readable_plain(data: &[u8]) -> bool {
+        !data.is_empty() && Self::decode_plain_or_legacy_accounts(data).is_ok()
+    }
+
+    fn open_backup(
+        &self,
+        password: Option<&str>,
+        recovery_hashes: &[Vec<u8>],
+    ) -> Option<(Vec<u8>, VaultBackup)> {
+        let path = atomic_file::backup_path(&self.file_path);
+        let data = fs::read(&path).ok().filter(|data| crypto::is_encrypted(data))?;
+        let hashes = match password {
+            Some(password) => vec![crypto::hash_password(password.trim())],
+            None => {
+                let key_path = self.key_file_path();
+                if !key_path.exists() {
+                    return None;
+                }
+                vault_key::load_master_key(&key_path, recovery_hashes)
+                    .map(|master| vault_key::master_password_hash(&master))
+                    .into_iter()
+                    .chain(crypto::fresh_device_hash_candidates())
+                    .chain(recovery_hashes.iter().cloned())
+                    .collect()
+            }
         };
-        let backup = fs::read(atomic_file::backup_path(&self.file_path)).unwrap_or_default();
-        if crypto::decrypt(&backup, hash).is_err() {
-            return Ok(false);
+        let content = hashes.iter().find_map(|hash| crypto::decrypt(&data, hash).ok())?;
+        let accounts = Self::parse_accounts_json(&content).ok()?.len();
+        let saved_at: DateTime<Utc> = fs::metadata(&path).and_then(|m| m.modified()).ok()?.into();
+        Some((data, VaultBackup { accounts, saved_at }))
+    }
+
+    pub fn backup_offer(
+        &self,
+        password: Option<&str>,
+        recovery_hashes: &[Vec<u8>],
+    ) -> Result<Option<VaultBackup>, String> {
+        if *self.loaded.lock().map_err(|e| e.to_string())? || !self.file_path.exists() {
+            return Ok(None);
         }
-        let damaged = self.file_path.with_extension("damaged.json");
-        atomic_file::replace(&self.file_path, &damaged)?;
-        atomic_file::write(&self.file_path, &backup)?;
-        eprintln!("Account file was damaged, restored the last good backup");
-        Ok(true)
+        Ok(self
+            .open_backup(password, recovery_hashes)
+            .map(|(_, offer)| offer))
+    }
+
+    pub fn restore_backup(
+        &self,
+        password: Option<&str>,
+        recovery_hashes: &[Vec<u8>],
+    ) -> Result<(), String> {
+        if *self.loaded.lock().map_err(|e| e.to_string())? {
+            return Err("The account file is already open".into());
+        }
+        let (data, _) = self
+            .open_backup(password, recovery_hashes)
+            .ok_or("The backup could not be opened")?;
+        let stamp = Utc::now().format("%Y%m%d-%H%M%S");
+        let kept = self.file_path.with_extension(format!("replaced-{stamp}.json"));
+        fs::copy(&self.file_path, &kept)
+            .map_err(|e| format!("Failed to keep the current account file: {}", e))?;
+        atomic_file::write_without_backup(&self.file_path, &data)?;
+        match password {
+            Some(password) => self.load_with_password(password),
+            None if self.needs_password(recovery_hashes)? => {
+                Err("The backup could not be opened".into())
+            }
+            None => Ok(()),
+        }
     }
 
     pub fn rekey_after_identifier_change(&self, new_identifier: &str) -> Result<(), String> {
@@ -229,10 +292,13 @@ impl AccountStore {
             return Ok(());
         }
 
-        let data = atomic_file::read_or_restore(&self.file_path)
+        let data = fs::read(&self.file_path)
             .map_err(|e| format!("Failed to read account file: {}", e))?;
 
         if data.is_empty() {
+            if self.has_backup() {
+                return Err("The account file is empty".to_string());
+            }
             let mut loaded = self.loaded.lock().map_err(|e| e.to_string())?;
             *loaded = true;
             return Ok(());
@@ -273,8 +339,12 @@ impl AccountStore {
             return Ok(());
         }
 
-        let data = atomic_file::read_or_restore(&self.file_path)
+        let data = fs::read(&self.file_path)
             .map_err(|e| format!("Failed to read account file: {}", e))?;
+
+        if data.is_empty() && self.has_backup() {
+            return Err("The account file is empty".to_string());
+        }
 
         if data.is_empty() {
             let mut accounts = self.accounts.lock().map_err(|e| e.to_string())?;
@@ -308,22 +378,40 @@ impl AccountStore {
         drop(user_locked);
         let mut loaded = self.loaded.lock().map_err(|e| e.to_string())?;
         *loaded = true;
+        drop(loaded);
+        self.remove_backup_without_password(password);
+        Ok(())
+    }
+
+    fn remove_backup_without_password(&self, password: &str) {
+        let backup = fs::read(atomic_file::backup_path(&self.file_path)).unwrap_or_default();
+        if !backup.is_empty()
+            && crypto::decrypt(&backup, &crypto::hash_password(password.trim())).is_err()
+        {
+            self.remove_vault_backups();
+        }
+    }
+
+    fn ensure_unlocked(&self) -> Result<(), String> {
+        if *self.loaded.lock().map_err(|e| e.to_string())? {
+            return Ok(());
+        }
+        let has_data = fs::metadata(&self.file_path)
+            .is_ok_and(|m| m.len() > 0 || self.has_backup());
+        if has_data {
+            return Err(
+                "Refusing to overwrite existing account data before it was unlocked".to_string(),
+            );
+        }
         Ok(())
     }
 
     pub fn save(&self) -> Result<(), String> {
-        {
-            let loaded = self.loaded.lock().map_err(|e| e.to_string())?;
-            if !*loaded {
-                let existing_len = fs::metadata(&self.file_path).map(|m| m.len()).unwrap_or(0);
-                if existing_len > 0 {
-                    return Err(
-                        "Refusing to overwrite existing account data before it was unlocked"
-                            .to_string(),
-                    );
-                }
-            }
-        }
+        self.save_with(atomic_file::write)
+    }
+
+    fn save_with(&self, write: fn(&Path, &[u8]) -> Result<(), String>) -> Result<(), String> {
+        self.ensure_unlocked()?;
 
         let accounts = self.accounts.lock().map_err(|e| e.to_string())?;
 
@@ -339,7 +427,7 @@ impl AccountStore {
 
         let data = crypto::encrypt(&json, &hash).map_err(|e| format!("Failed to encrypt: {}", e))?;
 
-        atomic_file::write(&self.file_path, &data)
+        write(&self.file_path, &data)
             .map_err(|e| format!("Failed to write account file: {}", e))?;
 
         let mut loaded = self.loaded.lock().map_err(|e| e.to_string())?;
@@ -358,22 +446,37 @@ impl AccountStore {
                 return Err("Password must be at least 8 characters".to_string());
             }
         }
+        self.ensure_unlocked()?;
+
+        let previous_hash = self.password_hash.lock().map_err(|e| e.to_string())?.clone();
+        let previous_master = self.master_key.lock().map_err(|e| e.to_string())?.clone();
+        let previous_locked = *self.user_locked.lock().map_err(|e| e.to_string())?;
+
+        let changed = self.change_password(password);
+        if changed.is_err() {
+            *self.password_hash.lock().map_err(|e| e.to_string())? = previous_hash;
+            *self.master_key.lock().map_err(|e| e.to_string())? = previous_master;
+            *self.user_locked.lock().map_err(|e| e.to_string())? = previous_locked;
+            if previous_locked {
+                vault_key::remove_key_file(&self.key_file_path());
+            }
+        }
+        changed
+    }
+
+    fn change_password(&self, password: Option<&str>) -> Result<(), String> {
         let key_path = self.key_file_path();
+        self.remove_vault_backups();
 
         if let Some(value) = password {
             self.set_session_key(crypto::hash_password(value.trim()), None)?;
-            let mut user_locked = self.user_locked.lock().map_err(|e| e.to_string())?;
-            *user_locked = true;
-            drop(user_locked);
-            self.save()?;
+            *self.user_locked.lock().map_err(|e| e.to_string())? = true;
+            self.save_with(atomic_file::write_without_backup)?;
             vault_key::remove_key_file(&key_path);
-            self.remove_vault_backups();
             return Ok(());
         }
 
-        let mut user_locked = self.user_locked.lock().map_err(|e| e.to_string())?;
-        *user_locked = false;
-        drop(user_locked);
+        *self.user_locked.lock().map_err(|e| e.to_string())? = false;
 
         #[cfg(target_os = "windows")]
         {
@@ -400,15 +503,11 @@ impl AccountStore {
         }
         #[cfg(not(target_os = "windows"))]
         {
-            let mut password_hash = self.password_hash.lock().map_err(|e| e.to_string())?;
-            *password_hash = None;
-            drop(password_hash);
-            let mut master_key = self.master_key.lock().map_err(|e| e.to_string())?;
-            *master_key = None;
-            drop(master_key);
+            *self.password_hash.lock().map_err(|e| e.to_string())? = None;
+            *self.master_key.lock().map_err(|e| e.to_string())? = None;
         }
 
-        self.save()
+        self.save_with(atomic_file::write_without_backup)
     }
 
     pub fn is_user_locked(&self) -> Result<bool, String> {
@@ -469,10 +568,6 @@ impl AccountStore {
         drop(accounts);
         self.save()?;
         Ok(true)
-    }
-
-    pub fn update(&self, account: Account) -> Result<bool, String> {
-        self.modify(account.user_id, |existing| *existing = account)
     }
 
     pub fn update_details(&self, account: Account) -> Result<bool, String> {
@@ -931,7 +1026,12 @@ mod tests {
         let _ = fs::remove_file(&store.file_path);
         atomic_file::remove_backup(&store.file_path);
         vault_key::remove_key_file(&store.key_file_path());
-        let _ = fs::remove_file(store.file_path.with_extension("damaged.json"));
+        let stem = store.file_path.file_stem().unwrap().to_string_lossy().into_owned();
+        for entry in fs::read_dir(std::env::temp_dir()).unwrap().flatten() {
+            if entry.file_name().to_string_lossy().starts_with(&format!("{stem}.replaced-")) {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
     }
 
     #[test]
@@ -958,21 +1058,79 @@ mod tests {
         cleanup(&store);
     }
 
-    #[cfg(target_os = "windows")]
-    #[test]
-    fn a_truncated_vault_is_restored_from_its_backup() {
-        let path = unique_test_path("truncated");
-        crypto::init();
-        let store = AccountStore::new(path.clone());
-        store.set_password(None).unwrap();
+    fn two_saves(name: &str, password: Option<&str>) -> AccountStore {
+        let store = new_test_store(name);
+        store.set_password(password).unwrap();
         store.add(sample(1, "one")).unwrap();
         store.add(sample(2, "two")).unwrap();
-        let full = fs::read(&path).unwrap();
-        fs::write(&path, &full[..full.len() / 2]).unwrap();
+        store
+    }
 
-        let reopened = AccountStore::new(path);
-        assert_eq!(reopened.needs_password(&[]), Ok(false));
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_damaged_vault_offers_its_backup_and_is_never_replaced_silently() {
+        for damaged in [Vec::new(), vec![0u8; 400], b"half".to_vec()] {
+            let store = two_saves("damaged", None);
+            let full = fs::read(&store.file_path).unwrap();
+            let broken = if damaged == b"half" { full[..full.len() / 2].to_vec() } else { damaged };
+            fs::write(&store.file_path, &broken).unwrap();
+
+            let reopened = AccountStore::new(store.file_path.clone());
+            assert_eq!(reopened.needs_password(&[]), Ok(true));
+            assert_eq!(fs::read(&store.file_path).unwrap(), broken);
+            assert!(reopened.add(sample(9, "new")).is_err());
+            assert!(reopened.set_password(None).is_err());
+            assert_eq!(reopened.backup_offer(None, &[]).unwrap().unwrap().accounts, 1);
+            reopened.restore_backup(None, &[]).unwrap();
+            assert_eq!(reopened.get_all().unwrap().len(), 1);
+            cleanup(&reopened);
+        }
+    }
+
+    #[test]
+    fn a_damaged_password_vault_restores_with_its_password_only() {
+        let store = two_saves("damaged-password", Some("long enough"));
+        let full = fs::read(&store.file_path).unwrap();
+        fs::write(&store.file_path, &full[..full.len() / 2]).unwrap();
+        let reopened = AccountStore::new(store.file_path.clone());
+        assert!(reopened.load_with_password("long enough").is_err());
+        assert_eq!(reopened.backup_offer(None, &[]), Ok(None));
+        assert_eq!(reopened.backup_offer(Some("wrong one"), &[]), Ok(None));
+        reopened.restore_backup(Some("long enough"), &[]).unwrap();
         assert_eq!(reopened.get_all().unwrap().len(), 1);
+        cleanup(&reopened);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_device_backup_never_opens_a_password_vault() {
+        let device = two_saves("device-copy", None);
+        let old = fs::read(&device.file_path).unwrap();
+        let store = two_saves("lock-kept", Some("long enough"));
+        fs::write(atomic_file::backup_path(&store.file_path), &old).unwrap();
+        fs::write(&store.file_path, b"").unwrap();
+        let reopened = AccountStore::new(store.file_path.clone());
+        assert_eq!(reopened.needs_password(&[]), Ok(true));
+        assert_eq!(reopened.backup_offer(None, &[]), Ok(None));
+        cleanup(&device);
+        cleanup(&reopened);
+    }
+
+    #[test]
+    fn a_failed_password_change_keeps_the_old_protection() {
+        let store = two_saves("failed-change", None);
+        let blocked = store.file_path.with_file_name(format!(
+            "{}.tmp",
+            store.file_path.file_name().unwrap().to_string_lossy()
+        ));
+        fs::create_dir(&blocked).unwrap();
+        assert!(store.set_password(Some("long enough")).is_err());
+        fs::remove_dir(&blocked).unwrap();
+        assert_eq!(store.is_user_locked(), Ok(false));
+        store.add(sample(3, "three")).unwrap();
+        let reopened = AccountStore::new(store.file_path.clone());
+        assert_eq!(reopened.needs_password(&[]), Ok(false));
+        assert_eq!(reopened.get_all().unwrap().len(), 3);
         cleanup(&reopened);
     }
 

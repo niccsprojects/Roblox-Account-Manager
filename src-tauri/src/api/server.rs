@@ -24,3 +24,4 @@ include!("server/handlers_launch.rs");
 include!("server/handlers_edit.rs");
 include!("server/route_wrappers.rs");
 include!("server/runtime.rs");
+include!("server/tests.rs");

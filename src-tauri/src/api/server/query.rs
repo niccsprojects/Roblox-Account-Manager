@@ -2,8 +2,6 @@
 struct AccountQuery {
     #[serde(alias = "account", alias = "Account")]
     account: Option<String>,
-    #[serde(alias = "password", alias = "Password")]
-    password: Option<String>,
     #[serde(alias = "placeId", alias = "PlaceId", alias = "placeid")]
     place_id: Option<String>,
     #[serde(alias = "jobId", alias = "JobId", alias = "jobid")]

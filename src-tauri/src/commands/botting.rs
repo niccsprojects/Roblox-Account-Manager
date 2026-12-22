@@ -90,10 +90,6 @@ async fn launch_account_for_cycle(
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
     }
 
-    let browser_tracker_id = {
-        let state = app.state::<AccountStore>();
-        get_or_create_browser_tracker_id(&state, user_id)?
-    };
     let mut ticket: Option<String> = None;
     let mut last_ticket_err = String::new();
     for attempt in 0..5_u64 {
@@ -128,7 +124,12 @@ async fn launch_account_for_cycle(
         .await?
     };
 
-    let pids_before = windows::get_roblox_pids();
+    let browser_tracker_id = {
+        let state = app.state::<AccountStore>();
+        record_account_launch(&state, user_id)?
+    };
+
+    let slot = LaunchSlot::acquire().await;
 
     let launch_result = if use_old_join {
         windows::launch_old_join_from(
@@ -163,12 +164,15 @@ async fn launch_account_for_cycle(
         return Err(format!("Launch failed: {}", e));
     }
 
-    let Some(pid) = wait_for_new_roblox_pid(&pids_before, std::time::Duration::from_secs(12)).await
+    let Some(pid) = slot
+        .wait_for_new_pid(std::time::Duration::from_secs(12))
+        .await
     else {
         return Err("Timed out waiting for Roblox process after launch".into());
     };
 
     tracker.track_with_version(user_id, pid, browser_tracker_id, resolved_version_id.clone());
+    let pids_before = slot.release();
     if let Some(version_id) = resolved_version_id.as_deref() {
         if let Some((channel, hash)) = version_id.split_once(':') {
             let versions = app.state::<data::versions::VersionsCatalogStore>();
