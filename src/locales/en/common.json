@@ -1003,5 +1003,6 @@
   "Show data in a window": "Show data in a window",
   "Read a saved value of this script": "Read a saved value of this script",
   "Save a value for this script": "Save a value for this script",
-  "All saved values of this script": "All saved values of this script"
+  "All saved values of this script": "All saved values of this script",
+  "Press Escape, then Tab to leave the editor": "Press Escape, then Tab to leave the editor"
 }

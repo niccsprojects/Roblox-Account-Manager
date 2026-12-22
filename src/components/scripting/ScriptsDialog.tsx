@@ -19,6 +19,7 @@ import { buttonClass, primaryButtonClass, quietButtonClass } from "./styles";
 const CodeEditor = lazy(() => import("./CodeEditor"));
 
 const PANEL_KEY = "script-panel-position";
+const DRAFTS_KEY = "script-drafts";
 const WIDE_ENOUGH = "(min-width: 960px)";
 
 const TEMPLATE_NAMES: Record<ScriptTemplate, string> = {
@@ -29,6 +30,14 @@ const TEMPLATE_NAMES: Record<ScriptTemplate, string> = {
 };
 
 type Draft = Pick<ManagedScript, "name" | "source">;
+
+function storedDrafts(): Record<string, Draft> {
+  try {
+    return JSON.parse(localStorage.getItem(DRAFTS_KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+}
 
 function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
@@ -49,7 +58,7 @@ export function ScriptsDialog({ open, onClose }: { open: boolean; onClose: () =>
   const wide = useMediaQuery(WIDE_ENOUGH);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [drafts, setDrafts] = useState(storedDrafts);
   const [panelBeside, setPanelBeside] = useState(() => localStorage.getItem(PANEL_KEY) !== "below");
   const [accessOpen, setAccessOpen] = useState(false);
   const accessRef = useRef<HTMLButtonElement>(null);
@@ -60,6 +69,18 @@ export function ScriptsDialog({ open, onClose }: { open: boolean; onClose: () =>
   const runtime = script && host.runtimeOf(script.id);
   const running = runtime?.status === "running";
   const beside = wide && panelBeside;
+
+  useEffect(() => setSelectedId(script?.id ?? null), [script?.id]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts));
+      } catch {
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [drafts]);
 
   function isUnsaved(item: ManagedScript): boolean {
     const changed = drafts[item.id];
@@ -78,14 +99,21 @@ export function ScriptsDialog({ open, onClose }: { open: boolean; onClose: () =>
 
   async function saveDraft(item: ManagedScript): Promise<ManagedScript | null> {
     if (!isUnsaved(item)) return item;
-    const saved = await host.save({ ...item, ...drafts[item.id] });
-    if (saved) forgetDraft(item.id);
+    const submitted = drafts[item.id];
+    const saved = await host.update(item.id, () => submitted);
+    if (saved) {
+      setDrafts((previous) => {
+        if (previous[item.id] !== submitted) return previous;
+        const { [item.id]: _draft, ...rest } = previous;
+        return rest;
+      });
+    }
     return saved;
   }
 
   async function saveAndRun(item: ManagedScript) {
     const saved = await saveDraft(item);
-    if (saved && (saved.enabled || (await host.save({ ...saved, enabled: true })))) {
+    if (saved && (saved.enabled || (await host.update(saved.id, () => ({ enabled: true, autoStart: false }))))) {
       host.run(saved.id);
     }
   }
@@ -242,6 +270,7 @@ export function ScriptsDialog({ open, onClose }: { open: boolean; onClose: () =>
                       value={draft.source}
                       errorLine={isUnsaved(script) ? null : runtime?.errorLine ?? null}
                       label={t("Code")}
+                      hint={t("Press Escape, then Tab to leave the editor")}
                       onChange={(source) => changeDraft({ source })}
                       onSave={() => void saveDraft(script)}
                     />
@@ -253,7 +282,7 @@ export function ScriptsDialog({ open, onClose }: { open: boolean; onClose: () =>
                 script={script}
                 beside={beside}
                 onAutoStartChange={(autoStart) =>
-                  void host.save({ ...script, autoStart, enabled: script.enabled || autoStart })
+                  void host.update(script.id, ({ enabled }) => ({ autoStart, enabled: enabled || autoStart }))
                 }
               />
             </div>
@@ -264,7 +293,7 @@ export function ScriptsDialog({ open, onClose }: { open: boolean; onClose: () =>
               anchorRef={accessRef}
               className="theme-modal-scope theme-panel theme-border max-h-(--available-height) overflow-y-auto rounded-xl border shadow-2xl outline-none"
             >
-              <ScriptAccess script={script} onChange={(change) => void host.save({ ...script, ...change })} />
+              <ScriptAccess script={script} onChange={(change) => void host.update(script.id, change)} />
             </AnchoredPopover>
           </div>
         )}

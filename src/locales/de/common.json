@@ -1003,5 +1003,6 @@
   "Show data in a window": "Zeigt Daten in einem Fenster",
   "Read a saved value of this script": "Liest einen gespeicherten Wert dieses Skripts",
   "Save a value for this script": "Speichert einen Wert für dieses Skript",
-  "All saved values of this script": "Alle gespeicherten Werte dieses Skripts"
+  "All saved values of this script": "Alle gespeicherten Werte dieses Skripts",
+  "Press Escape, then Tab to leave the editor": "Escape und dann Tab drücken, um den Editor zu verlassen"
 }

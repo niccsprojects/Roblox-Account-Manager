@@ -26,7 +26,7 @@ export function ScriptAccess({
   onChange,
 }: {
   script: ManagedScript;
-  onChange: (change: Partial<Pick<ManagedScript, "trusted" | "permissions">>) => void;
+  onChange: (change: (script: ManagedScript) => Partial<ManagedScript>) => void;
 }) {
   const t = useTr();
   const confirm = useConfirm();
@@ -38,7 +38,7 @@ export function ScriptAccess({
     ) {
       return;
     }
-    onChange({ trusted });
+    onChange(() => ({ trusted }));
   }
 
   return (
@@ -57,7 +57,9 @@ export function ScriptAccess({
             key={row.key}
             checked={script.permissions[row.key] && !blocked}
             disabled={blocked}
-            onChange={(allowed) => onChange({ permissions: { ...script.permissions, [row.key]: allowed } })}
+            onChange={(allowed) =>
+              onChange(({ permissions }) => ({ permissions: { ...permissions, [row.key]: allowed } }))
+            }
             label={row.label}
             description={row.description}
           />

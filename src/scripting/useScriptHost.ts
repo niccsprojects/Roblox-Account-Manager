@@ -98,6 +98,7 @@ export function useScriptHost() {
   const snapshotRef = useRef(snapshot);
   const signaturesRef = useRef<Record<string, string>>({});
   const autoStartDoneRef = useRef(false);
+  const writesRef = useRef<Promise<unknown>>(Promise.resolve());
 
   function replaceScripts(update: (previous: ManagedScript[]) => ManagedScript[]) {
     scriptsRef.current = update(scriptsRef.current);
@@ -313,7 +314,13 @@ export function useScriptHost() {
     postEvent(scriptId, "window:update", snapshotRef.current);
   }
 
-  async function save(script: ManagedScript): Promise<ManagedScript | null> {
+  function afterOtherWrites<T>(write: () => Promise<T>): Promise<T> {
+    const result = writesRef.current.then(write);
+    writesRef.current = result.catch(() => undefined);
+    return result;
+  }
+
+  async function writeScript(script: ManagedScript): Promise<ManagedScript | null> {
     try {
       const prepared = normalizeScript({
         ...script,
@@ -336,7 +343,25 @@ export function useScriptHost() {
     }
   }
 
-  async function remove(scriptId: string): Promise<boolean> {
+  function save(script: ManagedScript): Promise<ManagedScript | null> {
+    return afterOtherWrites(() => writeScript(script));
+  }
+
+  function update(
+    scriptId: string,
+    change: (script: ManagedScript) => Partial<ManagedScript>
+  ): Promise<ManagedScript | null> {
+    return afterOtherWrites(async () => {
+      const script = scriptsRef.current.find((item) => item.id === scriptId);
+      return script ? writeScript({ ...script, ...change(script) }) : null;
+    });
+  }
+
+  function remove(scriptId: string): Promise<boolean> {
+    return afterOtherWrites(() => erase(scriptId));
+  }
+
+  async function erase(scriptId: string): Promise<boolean> {
     endWorker(scriptId);
     try {
       await invoke<boolean>("delete_script", { scriptId });
@@ -401,6 +426,7 @@ export function useScriptHost() {
     run,
     stop,
     save,
+    update,
     remove,
     updateUi,
     sendUiEvent: (scriptId: string, payload: Record<string, unknown>) => postEvent(scriptId, "ui", payload),

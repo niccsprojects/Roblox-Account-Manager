@@ -70,7 +70,7 @@ let scriptLineOffset = 0;
 
 function describeError(error) {
   const cause = (error && error.scriptError) || error;
-  const text = toMessage(cause);
+  const text = String(toMessage(cause) || "Unknown script error");
   const match = text.match(/<anonymous>:(\d+):\d+/);
   const line = match ? Number(match[1]) - scriptLineOffset : 0;
   const summary = cause instanceof Error && cause.message ? cause.message : text;

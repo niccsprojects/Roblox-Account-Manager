@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type CompletionContext } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { javascript } from "@codemirror/lang-javascript";
@@ -73,6 +73,7 @@ export default function CodeEditor({
   value,
   errorLine,
   label,
+  hint,
   onChange,
   onSave,
 }: {
@@ -80,6 +81,7 @@ export default function CodeEditor({
   value: string;
   errorLine: number | null;
   label: string;
+  hint: string;
   onChange: (value: string) => void;
   onSave: () => void;
 }) {
@@ -89,7 +91,7 @@ export default function CodeEditor({
   const handlersRef = useRef({ onChange, onSave });
   handlersRef.current = { onChange, onSave };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const view = new EditorView({
       parent: parentRef.current!,
       state: EditorState.create({
@@ -108,7 +110,7 @@ export default function CodeEditor({
           syntaxHighlighting(colors),
           theme,
           errorRef.current.of([]),
-          EditorView.contentAttributes.of({ "aria-label": label }),
+          EditorView.contentAttributes.of({ "aria-label": label, "aria-description": hint }),
           keymap.of([
             {
               key: "Mod-s",
@@ -135,14 +137,14 @@ export default function CodeEditor({
     return () => view.destroy();
   }, [scriptId]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const view = viewRef.current;
     if (view && view.state.doc.toString() !== value) {
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } });
     }
   }, [value]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const view = viewRef.current;
     if (!view) return;
     view.dispatch({ effects: errorRef.current.reconfigure(markLine(view.state, errorLine)) });
@@ -156,7 +158,9 @@ export default function CodeEditor({
       ref={parentRef}
       className="h-full min-h-0"
       onKeyDown={(event) => {
-        if (event.key === "Escape" && event.defaultPrevented) event.stopPropagation();
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
       }}
     />
   );

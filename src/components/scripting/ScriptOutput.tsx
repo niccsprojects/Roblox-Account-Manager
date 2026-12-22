@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useTr } from "../../i18n/text";
 import type { ScriptLogEntry } from "../../scripting/types";
 import { buttonClass, quietButtonClass } from "./styles";
@@ -10,20 +10,28 @@ const LEVEL_CLASS = {
   debug: "theme-muted",
 };
 
-function timeOf(at: number): string {
-  return new Date(at).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
-}
+const TIME = new Intl.DateTimeFormat([], {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+const LogRow = memo(function LogRow({ log }: { log: ScriptLogEntry }) {
+  return (
+    <div title={log.detail} className="flex gap-2.5">
+      <span className="theme-muted shrink-0 select-none">{TIME.format(log.at)}</span>
+      <span className={`min-w-0 break-words whitespace-pre-wrap ${LEVEL_CLASS[log.level]}`}>{log.message}</span>
+    </div>
+  );
+});
 
 export function ScriptOutput({ logs, onClear }: { logs: ScriptLogEntry[]; onClear: () => void }) {
   const t = useTr();
   const [problemsOnly, setProblemsOnly] = useState(false);
   const [following, setFollowing] = useState(true);
   const listRef = useRef<HTMLDivElement>(null);
+  const lastTopRef = useRef(0);
   const visible = problemsOnly ? logs.filter((log) => log.level === "error" || log.level === "warn") : logs;
 
   useEffect(() => {
@@ -39,8 +47,12 @@ export function ScriptOutput({ logs, onClear }: { logs: ScriptLogEntry[]; onClea
         tabIndex={0}
         onScroll={(event) => {
           const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
-          setFollowing(scrollHeight - scrollTop - clientHeight < 28);
+          const atEnd = scrollHeight - scrollTop - clientHeight < 28;
+          const movedUp = scrollTop < lastTopRef.current;
+          lastTopRef.current = scrollTop;
+          if (atEnd || movedUp) setFollowing(atEnd);
         }}
+        style={{ overflowAnchor: following ? "none" : "auto" }}
         className="min-h-0 flex-1 overflow-y-auto px-3 pb-2 font-mono text-[11.5px] leading-[1.7] outline-none select-text"
       >
         {visible.length === 0 && (
@@ -49,10 +61,7 @@ export function ScriptOutput({ logs, onClear }: { logs: ScriptLogEntry[]; onClea
           </p>
         )}
         {visible.map((log) => (
-          <div key={log.id} title={log.detail} className="flex gap-2.5">
-            <span className="theme-muted shrink-0 select-none">{timeOf(log.at)}</span>
-            <span className={`min-w-0 break-words whitespace-pre-wrap ${LEVEL_CLASS[log.level]}`}>{log.message}</span>
-          </div>
+          <LogRow key={log.id} log={log} />
         ))}
       </div>
       {!following && visible.length > 0 && (
