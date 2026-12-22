@@ -26,6 +26,7 @@ pub async fn spawn_chrome(
     cmd.arg("--no-default-browser-check");
     cmd.arg("--disable-features=Translate");
     cmd.arg("--disable-background-mode");
+    cmd.arg("--edge-skip-compat-layer-relaunch");
     cmd.arg("--lang=en-US");
     if debug {
         cmd.arg("--remote-debugging-port=0");
@@ -33,16 +34,23 @@ pub async fn spawn_chrome(
     cmd.arg(start_url);
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
 
-    let child = cmd.spawn().map_err(|e| format!("Could not start browser: {}", e))?;
+    let mut child = cmd.spawn().map_err(|e| format!("Could not start browser: {}", e))?;
 
     if !debug {
         return Ok((child, None));
     }
 
-    for _ in 0..160 {
+    let mut exited_ticks = 0;
+    for _ in 0..600 {
         if let Ok(contents) = std::fs::read_to_string(&active_port_file) {
             if let Some(port) = contents.lines().next().and_then(|l| l.trim().parse::<u16>().ok()) {
                 return Ok((child, Some(port)));
+            }
+        }
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            exited_ticks += 1;
+            if exited_ticks > 100 {
+                break;
             }
         }
         tokio::time::sleep(Duration::from_millis(50)).await;

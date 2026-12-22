@@ -194,9 +194,7 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             webview_recovery::start_watchdog(app.handle().clone());
 
-            if let Ok(root) = chromium::ChromiumManager::sessions_root(app.handle()) {
-                let _ = std::fs::remove_dir_all(root);
-            }
+            chromium::ChromiumManager::remove_closed_sessions(app.handle());
 
             #[cfg(target_os = "windows")]
             {
