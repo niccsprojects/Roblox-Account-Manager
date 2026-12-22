@@ -127,7 +127,7 @@
   "{{names}} and {{count}} more": "{{names}} and {{count}} more",
   "Stopping after the current account...": "Stopping after the current account...",
   "{{launched}} launched, {{failed}} failed": "{{launched}} launched, {{failed}} failed",
-  "Launch stopped after {{count}} accounts": "Launch stopped after {{count}} accounts",
+  "Launch stopped, {{count}} launched": "Launch stopped, {{count}} launched",
   "Quitting also closes all {{count}} open Roblox clients. Quit anyway?": "Quitting also closes all {{count}} open Roblox clients. Quit anyway?",
   "Auto Rejoin failed for {{userId}}": "Auto Rejoin failed for {{userId}}",
   "Auto Rejoin account action failed: {{error}}": "Auto Rejoin account action failed: {{error}}",

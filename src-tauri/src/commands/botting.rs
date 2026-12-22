@@ -1005,6 +1005,7 @@ fn botting_account_action(
             emit_botting_status(&app);
             return Ok(current_botting_status());
         }
+        entry.relaunch_for_target = false;
         entry.manual_restart_pending = should_restart_loop || should_restart_client;
         entry.manual_restart_keep_schedule = should_restart_client && !is_player;
         entry.manual_restart_saved_next_restart_at_ms = if entry.manual_restart_keep_schedule {

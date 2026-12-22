@@ -1401,8 +1401,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const { launched, cancelled, failed } = report;
     if (failed.length > 0) {
       showToast(tr("{{launched}} launched, {{failed}} failed", { launched, failed: failed.length }), true);
-    } else if (cancelled) {
-      showToast(tr("Launch stopped after {{count}} accounts", { count: launched }), false);
+    }
+    if (cancelled) {
+      showToast(tr("Launch stopped, {{count}} launched", { count: launched }), false);
     }
     const namesByError = new Map<string, string[]>();
     for (const { userId, error } of failed) {
