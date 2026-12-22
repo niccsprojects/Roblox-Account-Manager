@@ -194,6 +194,8 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             webview_recovery::start_watchdog(app.handle().clone());
 
+            chromium::ChromiumManager::remove_closed_sessions(app.handle());
+
             #[cfg(target_os = "windows")]
             {
                 let custom = app
@@ -419,6 +421,8 @@ pub fn run() {
             chromium::commands::import_userpass,
             chromium::commands::is_browser_ready,
             chromium::commands::ensure_browser,
+            chromium::commands::browser_resolve_engine,
+            chromium::commands::browser_list_installed,
             start_web_server,
             stop_web_server,
             get_web_server_status,

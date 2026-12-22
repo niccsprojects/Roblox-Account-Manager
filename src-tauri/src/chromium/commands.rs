@@ -1,4 +1,5 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::Child;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -12,7 +13,8 @@ use super::download::{
     ensure_chromium, ensure_chromium_or_fallback, is_installed, reinstall_chromium,
     with_download_hint,
 };
-use super::manager::{ChromiumManager, LOGIN_KEY};
+use super::installed::{find_installed_browsers, resolve_engine, Engine};
+use super::manager::{profile_in_use, ChromiumManager, LOGIN_KEY};
 
 const ROBLOX_LOGIN_URL: &str = "https://www.roblox.com/login";
 const ROBLOX_HOME_URL: &str = "https://www.roblox.com/home";
@@ -54,11 +56,47 @@ pub async fn ensure_browser(app: AppHandle, force: Option<bool>) -> Result<(), S
     }
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedEngine {
+    engine: &'static str,
+    browser_name: Option<&'static str>,
+}
+
+#[derive(Serialize)]
+pub struct InstalledBrowserInfo {
+    id: &'static str,
+    name: &'static str,
+}
+
+#[tauri::command]
+pub fn browser_list_installed() -> Vec<InstalledBrowserInfo> {
+    find_installed_browsers()
+        .into_iter()
+        .map(|b| InstalledBrowserInfo { id: b.id, name: b.name })
+        .collect()
+}
+
+#[tauri::command]
+pub fn browser_resolve_engine(settings: State<'_, SettingsStore>) -> ResolvedEngine {
+    match resolve_engine(&settings) {
+        Engine::Installed(browser) => ResolvedEngine {
+            engine: "installed",
+            browser_name: Some(browser.name),
+        },
+        Engine::Bundled => ResolvedEngine {
+            engine: "bundled",
+            browser_name: None,
+        },
+    }
+}
+
 #[tauri::command]
 pub async fn open_account_browser(
     app: AppHandle,
     state: State<'_, AccountStore>,
     chromium: State<'_, ChromiumManager>,
+    settings: State<'_, SettingsStore>,
     user_id: i64,
 ) -> Result<(), String> {
     let token = {
@@ -73,35 +111,84 @@ pub async fn open_account_browser(
         return Err("Account has no .ROBLOSECURITY token".into());
     }
 
-    let (binary, _) = ensure_chromium_or_fallback(&app).await?;
-    let profile = ChromiumManager::account_profile(&app, user_id)?;
+    let (binary, profile, temp) = match resolve_engine(&settings) {
+        Engine::Installed(browser) => (browser.path, ChromiumManager::session_profile(&app, user_id)?, true),
+        Engine::Bundled => {
+            let (binary, _) = ensure_chromium_or_fallback(&app).await?;
+            (binary, ChromiumManager::account_profile(&app, user_id)?, false)
+        }
+    };
 
-    let (child, port) = spawn_chrome(&binary, &profile, "about:blank", true).await?;
+    let (child, port) = match spawn_chrome(&binary, &profile, "about:blank", true).await {
+        Ok(spawned) => spawned,
+        Err(e) => {
+            if temp {
+                let _ = wipe_profile_dir(&profile);
+            }
+            return Err(e);
+        }
+    };
+    let result = attach_account_browser(&chromium, user_id, child, port, &token, &profile, temp).await;
+    if temp {
+        remove_profile_when_closed(app.clone(), user_id, profile);
+    }
+    result
+}
 
+async fn attach_account_browser(
+    chromium: &ChromiumManager,
+    user_id: i64,
+    mut child: Child,
+    port: Option<u16>,
+    token: &str,
+    profile: &Path,
+    temp: bool,
+) -> Result<(), String> {
     let Some(port) = port else {
-        let mut child = child;
+        if temp {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("Could not attach to the installed browser. Set the browser to Bundled browser in Settings > General".into());
+        }
         if !matches!(child.try_wait(), Ok(Some(_))) {
-            chromium.track(user_id, child);
+            chromium.track(user_id, child, profile);
         }
         return Ok(());
     };
 
     match CdpClient::connect(port).await {
         Ok(mut cdp) => {
-            let _ = cdp.set_roblosecurity(&token, ".roblox.com").await;
-            let _ = cdp.set_roblosecurity(&token, "www.roblox.com").await;
+            let _ = cdp.set_roblosecurity(token, ".roblox.com").await;
+            let _ = cdp.set_roblosecurity(token, "www.roblox.com").await;
             let _ = cdp.navigate(ROBLOX_HOME_URL).await;
-            chromium.track(user_id, child);
+            chromium.track(user_id, child, profile);
             Ok(())
         }
         Err(e) => {
-            chromium.track(user_id, child);
+            chromium.track(user_id, child, profile);
             Err(e)
         }
     }
 }
 
+fn remove_profile_when_closed(app: AppHandle, user_id: i64, profile: PathBuf) {
+    tauri::async_runtime::spawn(async move {
+        while app.state::<ChromiumManager>().is_tracked(user_id, &profile) {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+        for _ in 0..15 {
+            if wipe_profile_dir(&profile).is_ok() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    });
+}
+
 fn wipe_profile_dir(profile: &Path) -> Result<(), String> {
+    if profile_in_use(profile) {
+        return Err("The browser window from last time is still open. Close it and try again".into());
+    }
     match std::fs::remove_dir_all(profile) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -111,6 +198,23 @@ fn wipe_profile_dir(profile: &Path) -> Result<(), String> {
             e
         )),
     }
+}
+
+fn login_profile_for(app: &AppHandle, engine: &Engine) -> Result<PathBuf, String> {
+    match engine {
+        Engine::Installed(browser) => ChromiumManager::installed_login_profile(app, browser.id),
+        Engine::Bundled => ChromiumManager::login_profile(app),
+    }
+}
+
+async fn login_browser(app: &AppHandle, settings: &SettingsStore) -> Result<(PathBuf, PathBuf), String> {
+    let engine = resolve_engine(settings);
+    let profile = login_profile_for(app, &engine)?;
+    let binary = match engine {
+        Engine::Installed(browser) => browser.path,
+        Engine::Bundled => ensure_chromium_or_fallback(app).await?.0,
+    };
+    Ok((binary, profile))
 }
 
 async fn setup_login_session(
@@ -134,12 +238,11 @@ pub async fn open_login_browser(
     chromium: State<'_, ChromiumManager>,
     settings: State<'_, SettingsStore>,
 ) -> Result<(), String> {
-    let (binary, _) = ensure_chromium_or_fallback(&app).await?;
+    let (binary, profile) = login_browser(&app, &settings).await?;
     chromium.close_login_session();
 
     let persistent = settings.get_bool("Login", "PersistentProfile");
 
-    let profile = ChromiumManager::login_profile(&app)?;
     if !persistent {
         wipe_profile_dir(&profile)?;
     }
@@ -150,9 +253,12 @@ pub async fn open_login_browser(
         ROBLOX_LOGIN_URL
     };
     let (child, port) = spawn_chrome(&binary, &profile, start_url, true).await?;
-    chromium.track(LOGIN_KEY, child);
+    chromium.track(LOGIN_KEY, child, &profile);
 
-    let port = port.ok_or("Could not start the login browser")?;
+    let Some(port) = port else {
+        chromium.close_login_session();
+        return Err("Could not start the login browser".into());
+    };
 
     let mut cdp = match CdpClient::connect(port).await {
         Ok(cdp) => cdp,
@@ -201,8 +307,8 @@ pub async fn close_login_browser(
 ) -> Result<(), String> {
     chromium.close_login_session();
     if !settings.get_bool("Login", "PersistentProfile") {
-        if let Ok(profile) = ChromiumManager::login_profile(&app) {
-            let _ = std::fs::remove_dir_all(profile);
+        if let Ok(profile) = login_profile_for(&app, &resolve_engine(&settings)) {
+            let _ = wipe_profile_dir(&profile);
         }
     }
     Ok(())
@@ -268,12 +374,11 @@ pub async fn import_userpass(
         return Err("Enter a username and password".into());
     }
 
-    let (binary, _) = ensure_chromium_or_fallback(&app).await?;
+    let (binary, profile) = login_browser(&app, &settings).await?;
     chromium.close_login_session();
 
     let persistent = settings.get_bool("Login", "PersistentProfile");
 
-    let profile = ChromiumManager::login_profile(&app)?;
     if !persistent {
         wipe_profile_dir(&profile)?;
     }
@@ -284,9 +389,12 @@ pub async fn import_userpass(
         ROBLOX_LOGIN_URL
     };
     let (child, port) = spawn_chrome(&binary, &profile, start_url, true).await?;
-    chromium.track(LOGIN_KEY, child);
+    chromium.track(LOGIN_KEY, child, &profile);
 
-    let port = port.ok_or("Could not start the login browser")?;
+    let Some(port) = port else {
+        chromium.close_login_session();
+        return Err("Could not start the login browser".into());
+    };
     let mut cdp = match CdpClient::connect(port).await {
         Ok(cdp) => cdp,
         Err(e) => {
@@ -330,7 +438,7 @@ pub async fn import_userpass(
 
     chromium.close_login_session();
     if !persistent {
-        let _ = std::fs::remove_dir_all(&profile);
+        let _ = wipe_profile_dir(&profile);
     }
 
     let cookie = captured.ok_or("Timed out waiting for sign-in")?;

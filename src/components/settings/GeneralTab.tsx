@@ -21,6 +21,14 @@ export function GeneralTab({ s }: { s: UseSettingsReturn }) {
   const t = useTr();
   const store = useStore();
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installedBrowsers, setInstalledBrowsers] = useState<{ id: string; name: string }[] | null>(null);
+  const browserEngine = s.get("Browser", "Engine", "auto");
+
+  useEffect(() => {
+    invoke<{ id: string; name: string }[]>("browser_list_installed")
+      .then(setInstalledBrowsers)
+      .catch(() => setInstalledBrowsers([]));
+  }, []);
   const restrictedBackgroundStyle = (() => {
     const style = s.get("General", "RestrictedBackgroundStyle", "warp");
     if (style === "bubbles" || style === "warp" || style === "warpLegacy" || style === "waves") {
@@ -245,13 +253,45 @@ export function GeneralTab({ s }: { s: UseSettingsReturn }) {
         description="Reuse the login browser profile so the device builds trust over time, which cuts down on login captchas. Only the Roblox sign-in cookie is cleared before each login"
       />
 
+      <div className="flex items-center gap-3 py-2 px-1">
+        <div className="min-w-0">
+          <div className="text-[13px] text-zinc-300">{t("Browser for logins and accounts")}</div>
+          <div className="mt-0.5 text-[11px] text-zinc-500">
+            {t("Your installed browser runs with a separate profile. RAM never reads your own browser data")}
+            {installedBrowsers?.length === 0 && (
+              <div className="mt-0.5 text-amber-400/80">
+                {t("No Chrome, Edge, Brave or Helium installation found, the bundled browser is used")}
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="ml-auto min-w-[180px]">
+          <Select
+            value={browserEngine === "installed" ? "auto" : browserEngine}
+            options={[
+              {
+                value: "auto",
+                label: installedBrowsers?.length
+                  ? `${t("Automatic")} (${installedBrowsers[0].name})`
+                  : "Automatic",
+              },
+              { value: "bundled", label: "Bundled browser" },
+              ...(installedBrowsers ?? []).map((b) => ({ value: b.id, label: b.name })),
+            ]}
+            onChange={(value) => s.set("Browser", "Engine", value)}
+          />
+        </div>
+      </div>
+
       <div className="px-1 py-3">
         <div className="rounded-lg border border-zinc-800/70 bg-zinc-900/35 px-3 py-2">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[13px] text-zinc-200">{t("Bundled Browser")}</div>
               <div className="mt-0.5 text-[11px] text-zinc-500">
-                {browserReady === true
+                {browserEngine !== "bundled" && installedBrowsers?.length
+                  ? t("Only used when you select the bundled browser above")
+                  : browserReady === true
                   ? t("Chrome for Testing is installed and used for browser logins")
                   : browserReady === false
                     ? t("Not installed yet. Downloads automatically on first browser login, or download it now")
