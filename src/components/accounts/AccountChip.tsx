@@ -3,13 +3,7 @@ import { useStore } from "../../store";
 import type { Account } from "../../types";
 import { Tooltip } from "../ui/Tooltip";
 import { useTr } from "../../i18n/text";
-
-function chipMaskName(name: string, previewLetters: number): string {
-  if (previewLetters > 0 && previewLetters < name.length) {
-    return name.slice(0, previewLetters) + "********";
-  }
-  return "************";
-}
+import { maskName } from "../../utils/names";
 
 export function AccountChip({
   account,
@@ -23,7 +17,7 @@ export function AccountChip({
   const t = useTr();
   const store = useStore();
   const rawName = account.Alias || account.Username;
-  const displayName = store.hideUsernames ? chipMaskName(rawName, store.hiddenNameLetters) : rawName;
+  const displayName = store.hideUsernames ? maskName(rawName, store.hiddenNameLetters) : rawName;
   const hideAvatar = store.hideUsernames && !store.showAvatarsWhenHidden;
   const showPresence = store.settings?.General?.ShowPresence === "true";
   const presenceType = store.presenceByUserId.get(account.UserID) ?? 0;

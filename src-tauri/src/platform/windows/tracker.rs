@@ -89,8 +89,8 @@ impl ProcessTracker {
         browser_tracker_id: String,
         version_id: Option<String>,
     ) {
-        self.take_exited(user_id);
         if let Ok(mut instances) = self.instances.lock() {
+            self.take_exited(user_id);
             if let Some(previous) = instances.insert(
                 user_id,
                 TrackedProcess {
@@ -124,11 +124,11 @@ impl ProcessTracker {
 
     pub fn untrack(&self, user_id: i64) {
         if let Ok(mut instances) = self.instances.lock() {
+            self.take_exited(user_id);
             if let Some(previous) = instances.remove(&user_id) {
                 self.clear_job_handle_for_pid(previous.pid);
             }
         }
-        self.take_exited(user_id);
     }
 
     pub fn take_exited(&self, user_id: i64) -> bool {
@@ -137,12 +137,21 @@ impl ProcessTracker {
             .is_ok_and(|mut exited| exited.remove(&user_id))
     }
 
-    fn mark_closing(&self, user_id: i64) {
+    fn set_closing(&self, user_id: i64, pid: u32, closing: bool) {
         if let Ok(mut instances) = self.instances.lock() {
-            if let Some(process) = instances.get_mut(&user_id) {
-                process.closing = true;
+            if let Some(process) = instances.get_mut(&user_id).filter(|p| p.pid == pid) {
+                process.closing = closing;
             }
         }
+    }
+
+    fn request_close(&self, user_id: i64, pid: u32) -> bool {
+        self.set_closing(user_id, pid, true);
+        let accepted = is_roblox_pid_alive(pid) && kill_process(pid).is_ok();
+        if !accepted && is_roblox_pid_alive(pid) {
+            self.set_closing(user_id, pid, false);
+        }
+        accepted
     }
 
     pub fn mark_all_closing(&self) {
@@ -205,8 +214,7 @@ impl ProcessTracker {
 
     pub fn kill_for_user(&self, user_id: i64) -> bool {
         if let Some(pid) = self.get_pid(user_id) {
-            self.mark_closing(user_id);
-            if is_roblox_pid_alive(pid) && kill_process(pid).is_ok() {
+            if self.request_close(user_id, pid) {
                 let exited = wait_for_process_exit(pid, Duration::from_millis(1200));
                 if exited {
                     self.untrack(user_id);
@@ -227,9 +235,8 @@ impl ProcessTracker {
         let Some(pid) = self.get_pid(user_id) else {
             return true;
         };
-        self.mark_closing(user_id);
 
-        let exited = if is_roblox_pid_alive(pid) && kill_process(pid).is_ok() {
+        let exited = if self.request_close(user_id, pid) {
             wait_for_process_exit(pid, Duration::from_millis(timeout_ms.max(250)))
         } else {
             !is_roblox_pid_alive(pid)
@@ -328,10 +335,9 @@ impl ProcessTracker {
                     false
                 }
             });
-        }
-
-        if let Ok(mut exited) = self.exited.lock() {
-            exited.extend(&exited_user_ids);
+            if let Ok(mut exited) = self.exited.lock() {
+                exited.extend(&exited_user_ids);
+            }
         }
 
         for pid in dead_pids {
@@ -379,7 +385,8 @@ mod tracker_tests {
         for user_id in 1..=3 {
             tracker.track(user_id, u32::MAX - user_id as u32, String::new());
         }
-        tracker.mark_closing(2);
+        tracker.set_closing(2, u32::MAX - 2, true);
+        tracker.set_closing(1, 1, true);
         let mut dead = tracker.cleanup_dead_processes();
         dead.sort();
         assert_eq!(dead, [1, 2, 3]);

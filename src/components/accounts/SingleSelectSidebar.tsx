@@ -13,13 +13,7 @@ import { RecentJobsPopover } from "../server-list/RecentJobsPopover";
 import { tr, useTr } from "../../i18n/text";
 import { MAX_ALIAS_LENGTH } from "../../types";
 import { User, Shuffle, Save, Settings, History, Package } from "lucide-react";
-
-function chipMaskName(name: string, previewLetters: number): string {
-  if (previewLetters > 0 && previewLetters < name.length) {
-    return name.slice(0, previewLetters) + "********";
-  }
-  return "************";
-}
+import { maskName } from "../../utils/names";
 
 export function SingleSelectSidebar() {
   const t = useTr();
@@ -52,7 +46,9 @@ export function SingleSelectSidebar() {
 
     invoke<number>("get_robux", { userId: account.UserID })
       .then(setRobux)
-      .catch(() => {});
+      .catch((e) => {
+        if (String(e).includes("Re-login required")) void store.loadAccounts();
+      });
 
     const savedPlace = account.Fields?.SavedPlaceId;
     const savedJob = account.Fields?.SavedJobId;
@@ -153,7 +149,7 @@ export function SingleSelectSidebar() {
 
   const avatarUrl = store.avatarUrls.get(account.UserID);
   const rawName = account.Alias || account.Username;
-  const displayName = store.hideUsernames ? chipMaskName(rawName, store.hiddenNameLetters) : rawName;
+  const displayName = store.hideUsernames ? maskName(rawName, store.hiddenNameLetters) : rawName;
   const hideAvatar = store.hideUsernames && !store.showAvatarsWhenHidden;
   const presenceType = store.presenceByUserId.get(account.UserID) ?? 0;
   const isJoining = store.joiningAccounts.has(account.UserID);
