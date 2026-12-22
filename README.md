@@ -57,7 +57,7 @@ Download Roblox Account Manager from [Releases](https://github.com/niccsprojects
 For v4, use the latest Windows release asset (installer or portable build), then run it.
 There are two Windows asset options:
 - Recommended assets use filenames **WITHOUT** `_with-web-api`
-- Assets ending in `_with-web-api` also include the optional [local Web API](#developer-api)
+- Assets ending in `_with-web-api` also include the optional [local Web API](#developer-api). You can add or remove it later under `Settings` > `Developer`
 No .NET Framework or VC++ manual install steps are required for v4 in normal cases.
 
 If Windows SmartScreen or antivirus warns, only run builds from the official releases page and verify the publisher/release tag first.

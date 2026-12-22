@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { AlertTriangle, Info, X } from "lucide-react";
 import { useStore } from "../../store";
 import { useTr } from "../../i18n/text";
-import { getUpdaterSkipVersionKey } from "../../updaterChannels";
+import { getUpdaterSkipVersionKey, RUNNING_FEATURE_CHANNEL } from "../../updaterChannels";
 import { Modal, ModalTitle } from "../ui/Modal";
 
 type Phase = "available" | "downloading" | "ready" | "installing" | "error";
@@ -626,6 +626,8 @@ export function UpdateDialog() {
 
   if (!info) return null;
 
+  const switchesVariant = info.featureChannel !== RUNNING_FEATURE_CHANNEL;
+  const addsWebApi = info.featureChannel === "nexus-ws";
   const pct = progress.total ? Math.round((progress.downloaded / progress.total) * 100) : 0;
 
   return (
@@ -636,7 +638,7 @@ export function UpdateDialog() {
       className="theme-panel theme-border rounded-xl w-full max-w-lg mx-4 shadow-2xl flex flex-col"
     >
       <div className="flex items-center justify-between px-5 pt-5 pb-3">
-        <ModalTitle className="text-sm font-semibold text-[var(--panel-fg)]">{t("Update Available")}</ModalTitle>
+        <ModalTitle className="text-sm font-semibold text-[var(--panel-fg)]">{switchesVariant ? (addsWebApi ? t("Add Web API") : t("Remove Web API")) : t("Update Available")}</ModalTitle>
         {phase !== "downloading" && phase !== "installing" && (
           <button aria-label={t("Close")} onClick={handleClose} className="theme-muted hover:opacity-100 transition-opacity">
             <X size={16} strokeWidth={2} />
@@ -644,18 +646,30 @@ export function UpdateDialog() {
         )}
       </div>
 
-      <div className="px-5 pb-3">
-        <div className="text-xs font-medium theme-muted mb-1.5">{t("Release Notes")}</div>
-        <div className="theme-input rounded-lg px-3.5 py-3 max-h-56 overflow-y-auto text-[12px] text-[var(--panel-fg)] leading-[1.55]">
-          {releaseNotes
-            ? renderedNotes
-            : t("Could not load release notes")}
+      {switchesVariant ? (
+        <div className="px-5 pb-3 text-[13px] leading-relaxed text-[var(--panel-fg)]">
+          {addsWebApi
+            ? t("RAM installs version {{version}} with the Web API and restarts. Your accounts and settings stay. The Web API is off until you turn it on in the Developer settings.", { version: info.version })
+            : t("RAM installs version {{version}} without the Web API and restarts. Your accounts and settings stay. Programs that use the Web API stop working.", { version: info.version })}
         </div>
-      </div>
+      ) : (
+        <div className="px-5 pb-3">
+          <div className="text-xs font-medium theme-muted mb-1.5">{t("Release Notes")}</div>
+          <div className="theme-input rounded-lg px-3.5 py-3 max-h-56 overflow-y-auto text-[12px] text-[var(--panel-fg)] leading-[1.55]">
+            {releaseNotes
+              ? renderedNotes
+              : t("Could not load release notes")}
+          </div>
+        </div>
+      )}
 
       {info.portable && (
         <div className="px-5 pb-3 text-xs text-[var(--panel-fg)]">
-          {t("This is the portable version, so it cannot update itself. Download the new portable file from the release page and replace this one.")}
+          {switchesVariant
+            ? addsWebApi
+              ? t("This is the portable version, so it cannot switch by itself. Download the portable file ending in _with-web-api from the release page and replace this one.")
+              : t("This is the portable version, so it cannot switch by itself. Download the portable file without _with-web-api from the release page and replace this one.")
+            : t("This is the portable version, so it cannot update itself. Download the new portable file from the release page and replace this one.")}
         </div>
       )}
 
@@ -692,17 +706,19 @@ export function UpdateDialog() {
         <div className="flex gap-2">
           {phase === "available" && (
             <>
-              <button
-                onClick={skipVersion}
-                className="px-3 py-1.5 rounded-md text-xs text-zinc-400 hover:text-zinc-200 hover:bg-zinc-700/50 transition-colors"
-              >
-                {t("Skip This Version")}
-              </button>
+              {!switchesVariant && (
+                <button
+                  onClick={skipVersion}
+                  className="px-3 py-1.5 rounded-md text-xs text-zinc-400 hover:text-zinc-200 hover:bg-zinc-700/50 transition-colors"
+                >
+                  {t("Skip This Version")}
+                </button>
+              )}
               <button
                 onClick={handleClose}
                 className="px-3 py-1.5 rounded-md text-xs text-zinc-400 hover:text-zinc-200 hover:bg-zinc-700/50 transition-colors"
               >
-                {t("Remind Me Later")}
+                {switchesVariant ? t("Cancel") : t("Remind Me Later")}
               </button>
             </>
           )}
@@ -713,7 +729,7 @@ export function UpdateDialog() {
               onClick={info.portable ? openReleasePage : startDownload}
               className="px-4 py-1.5 rounded-md text-xs font-medium bg-sky-600 hover:bg-sky-500 text-white transition-colors"
             >
-              {info.portable ? t("Open Release Page") : t("Download Update")}
+              {info.portable ? t("Open Release Page") : switchesVariant ? t("Download") : t("Download Update")}
             </button>
           )}
           {phase === "downloading" && (
@@ -745,7 +761,7 @@ export function UpdateDialog() {
               onClick={info.portable ? openReleasePage : startDownload}
               className="px-4 py-1.5 rounded-md text-xs font-medium bg-sky-600 hover:bg-sky-500 text-white transition-colors"
             >
-              {info.portable ? t("Open Release Page") : t("Download Update")}
+              {info.portable ? t("Open Release Page") : switchesVariant ? t("Download") : t("Download Update")}
             </button>
           )}
         </div>

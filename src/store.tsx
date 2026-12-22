@@ -30,6 +30,7 @@ import {
   type UpdaterFeatureChannel,
   normalizeUpdaterReleaseChannel,
   normalizeUpdaterFeatureChannel,
+  RUNNING_FEATURE_CHANNEL,
   getUpdaterSkipVersionKey,
 } from "./updaterChannels";
 import { addRecentJob, recordRecentGame } from "./components/server-list/types";
@@ -2564,7 +2565,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       channels?.releaseChannel ?? settings?.General?.UpdaterReleaseChannel ?? "beta"
     );
     const featureChannel = normalizeUpdaterFeatureChannel(
-      channels?.featureChannel ?? settings?.General?.UpdaterFeatureChannel ?? "standard"
+      channels?.featureChannel ?? RUNNING_FEATURE_CHANNEL
     );
 
     try {
@@ -2582,7 +2583,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
 
       if (!update) {
-        if (manual) addToast(tr("No updates available"));
+        if (manual) addToast(tr(featureChannel === RUNNING_FEATURE_CHANNEL ? "No updates available" : "This version is not available right now"));
         return;
       }
 
@@ -2608,7 +2609,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [
     settings?.General?.CheckForUpdates,
-    settings?.General?.UpdaterFeatureChannel,
     settings?.General?.UpdaterReleaseChannel,
     addToast,
   ]);
@@ -2644,7 +2644,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       date: new Date().toISOString(),
       body: previewBody,
       releaseChannel: "beta",
-      featureChannel: "standard",
+      featureChannel: RUNNING_FEATURE_CHANNEL,
       portable: false,
     });
     setUpdateDialogOpen(true);
