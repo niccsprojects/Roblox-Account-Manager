@@ -2285,7 +2285,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           }
         }
         if (!cancelled) {
-          setLaunchedByProgram(next);
+          setLaunchedByProgram((prev) =>
+            prev.size === next.size && [...next].every((id) => prev.has(id)) ? prev : next
+          );
         }
       } catch {
       }
@@ -2384,7 +2386,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           }
         }
         if (!cancelled) {
-          setPresenceByUserId(next);
+          setPresenceByUserId((prev) =>
+            prev.size === next.size && [...next].every(([id, type]) => prev.get(id) === type) ? prev : next
+          );
         }
       } catch {
       }

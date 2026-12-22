@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Check, User } from "lucide-react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -14,56 +15,65 @@ function maskName(name: string, previewLetters: number): string {
   return "************";
 }
 
-export function SortableAccountRow({ account }: { account: Account }) {
-  const store = useStore();
+export function AccountRow({ account }: { account: Account }) {
+  const { reorderMode } = useStore();
+  return reorderMode ? <SortableAccountRow account={account} /> : <AccountRowView account={account} />;
+}
+
+function SortableAccountRow({ account }: { account: Account }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: account.UserID,
-    disabled: !store.reorderMode,
   });
   return (
     <AccountRowView
       account={account}
       setNodeRef={setNodeRef}
       dragStyle={{ transform: CSS.Transform.toString(transform), transition }}
-      handleProps={store.reorderMode ? { ...attributes, ...listeners } : undefined}
+      handleProps={{ ...attributes, ...listeners }}
       dimmed={isDragging}
     />
   );
 }
 
-export function AccountRowView({
-  account,
-  setNodeRef,
-  dragStyle,
-  handleProps,
-  dimmed,
-  overlay,
-}: {
-  account: Account;
-  setNodeRef?: (el: HTMLElement | null) => void;
-  dragStyle?: React.CSSProperties;
-  handleProps?: Record<string, unknown>;
-  dimmed?: boolean;
-  overlay?: boolean;
-}) {
+interface RowContentProps {
+  username: string;
+  displayName: string;
+  showUsername: boolean;
+  description: string;
+  valid: boolean;
+  freshness: string | null;
+  lastUsed: string;
+  avatarUrl?: string;
+  hideAvatar: boolean;
+  wrapLongNames: boolean;
+  showPresence: boolean;
+  presenceType: number;
+  launchedLocally: boolean;
+  isJoining: boolean;
+  selected: boolean;
+  multiMode: boolean;
+}
+
+const RowContent = memo(function RowContent({
+  username,
+  displayName,
+  showUsername,
+  description,
+  valid,
+  freshness,
+  lastUsed,
+  avatarUrl,
+  hideAvatar,
+  wrapLongNames,
+  showPresence,
+  presenceType,
+  launchedLocally,
+  isJoining,
+  selected,
+  multiMode,
+}: RowContentProps) {
   const t = useTr();
-  const store = useStore();
-  const selected = store.selectedIds.has(account.UserID);
-  const multiMode = store.selectedIds.size > 1;
-  const avatarUrl = store.avatarUrls.get(account.UserID);
-  const freshness =
-    store.settings?.General?.DisableAgingAlert === "true" ? null : getFreshnessColor(account.LastUse);
-  const rawName = account.Alias || account.Username;
-  const displayName = store.hideUsernames ? maskName(rawName, store.hiddenNameLetters) : rawName;
-  const showUsername = !!account.Alias && !store.hideUsernames;
-  const description = account.Description?.trim() || "";
-  const hideAvatar = store.hideUsernames && !store.showAvatarsWhenHidden;
-  const showPresence = store.settings?.General?.ShowPresence === "true";
-  const wrapLongNames = store.settings?.General?.WrapLongNames === "true";
   const nameOverflowClass = wrapLongNames ? "break-words" : "truncate";
-  const presenceType = store.presenceByUserId.get(account.UserID) ?? 0;
-  const launchedLocally = store.launchedByProgram.has(account.UserID);
-  const isJoining = store.joiningAccounts.has(account.UserID);
 
   const presenceMeta =
     presenceType === 3
@@ -75,7 +85,7 @@ export function AccountRowView({
         : { label: t("Offline"), dotClass: "", dotStyle: { backgroundColor: "var(--panel-muted)" } };
 
   const statusDots: Array<{ color: string; title: string }> = [];
-  if (!account.Valid) statusDots.push({ color: "#ef4444", title: t("Invalid session") });
+  if (!valid) statusDots.push({ color: "#ef4444", title: t("Invalid session") });
   if (freshness) statusDots.push({ color: freshness, title: t("Aged account (20+ days inactive)") });
   if (launchedLocally) statusDots.push({ color: "#f59e0b", title: t("Launched by Roblox Account Manager") });
   if (showPresence && presenceType >= 1) {
@@ -83,44 +93,8 @@ export function AccountRowView({
     statusDots.push({ color: presenceColor, title: presenceMeta.label });
   }
 
-  function handleClick(e: React.MouseEvent) {
-    e.stopPropagation();
-    store.handleSelect(account.UserID, e);
-  }
-
-  function handleContext(e: React.MouseEvent) {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!store.selectedIds.has(account.UserID)) store.selectSingle(account.UserID);
-    store.openContextMenu(e.clientX, e.clientY);
-  }
-
-  const cursor = overlay
-    ? "cursor-grabbing"
-    : store.reorderMode
-    ? "cursor-grab active:cursor-grabbing"
-    : "cursor-default";
-
-  const style: React.CSSProperties = {
-    ...(dragStyle || {}),
-    ...(selected ? { borderLeftColor: "var(--accent-color)" } : {}),
-  };
-
   return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      data-account-row="true"
-      data-user-id={account.UserID}
-      className={`group/row theme-row-hover relative flex items-center gap-3 px-3 py-1.5 select-none border-l-2 transition-colors duration-100 ${cursor} ${
-        selected ? "theme-row-selected" : "border-l-transparent"
-      } ${dimmed ? "opacity-40" : ""} ${
-        overlay ? "theme-panel rounded-lg shadow-2xl ring-1 ring-[var(--accent-color)]" : ""
-      }`}
-      onClick={overlay ? undefined : handleClick}
-      onContextMenu={overlay ? undefined : handleContext}
-      {...(overlay ? {} : handleProps ?? {})}
-    >
+    <>
       <div
         className={`shrink-0 overflow-hidden transition-all duration-150 ease-out ${
           multiMode ? "w-4 opacity-100" : "w-0 opacity-0"
@@ -164,7 +138,7 @@ export function AccountRowView({
           />
         ) : (
           <div className="theme-avatar w-8 h-8 rounded-full bg-[var(--panel-soft)] flex items-center justify-center theme-muted text-xs font-medium">
-            {(account.Username || "?").charAt(0).toUpperCase()}
+            {(username || "?").charAt(0).toUpperCase()}
           </div>
         )}
       </div>
@@ -189,7 +163,7 @@ export function AccountRowView({
             {displayName}
           </div>
         </div>
-        {showUsername && <div className={`text-[11px] theme-muted ${nameOverflowClass} leading-tight`}>@{account.Username}</div>}
+        {showUsername && <div className={`text-[11px] theme-muted ${nameOverflowClass} leading-tight`}>@{username}</div>}
       </div>
 
       {description && (
@@ -207,9 +181,91 @@ export function AccountRowView({
             <span>{t("Join")}</span>
           </span>
         ) : (
-          <span className="theme-muted">{timeAgo(account.LastUse)}</span>
+          <span className="theme-muted">{lastUsed}</span>
         )}
       </div>
+    </>
+  );
+});
+
+export function AccountRowView({
+  account,
+  setNodeRef,
+  dragStyle,
+  handleProps,
+  dimmed,
+  overlay,
+}: {
+  account: Account;
+  setNodeRef?: (el: HTMLElement | null) => void;
+  dragStyle?: React.CSSProperties;
+  handleProps?: Record<string, unknown>;
+  dimmed?: boolean;
+  overlay?: boolean;
+}) {
+  const store = useStore();
+  const selected = store.selectedIds.has(account.UserID);
+  const freshness =
+    store.settings?.General?.DisableAgingAlert === "true" ? null : getFreshnessColor(account.LastUse);
+  const rawName = account.Alias || account.Username;
+  const displayName = store.hideUsernames ? maskName(rawName, store.hiddenNameLetters) : rawName;
+
+  function handleClick(e: React.MouseEvent) {
+    e.stopPropagation();
+    store.handleSelect(account.UserID, e);
+  }
+
+  function handleContext(e: React.MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!store.selectedIds.has(account.UserID)) store.selectSingle(account.UserID);
+    store.openContextMenu(e.clientX, e.clientY);
+  }
+
+  const cursor = overlay
+    ? "cursor-grabbing"
+    : store.reorderMode
+    ? "cursor-grab active:cursor-grabbing"
+    : "cursor-default";
+
+  const style: React.CSSProperties = {
+    ...(dragStyle || {}),
+    ...(selected ? { borderLeftColor: "var(--accent-color)" } : {}),
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      data-account-row="true"
+      data-user-id={account.UserID}
+      className={`group/row account-row theme-row-hover relative flex items-center gap-3 px-3 py-1.5 select-none border-l-2 transition-colors duration-100 ${cursor} ${
+        selected ? "theme-row-selected" : "border-l-transparent"
+      } ${dimmed ? "opacity-40" : ""} ${
+        overlay ? "theme-panel rounded-lg shadow-2xl ring-1 ring-[var(--accent-color)]" : ""
+      }`}
+      onClick={overlay ? undefined : handleClick}
+      onContextMenu={overlay ? undefined : handleContext}
+      {...(overlay ? {} : handleProps ?? {})}
+    >
+      <RowContent
+        username={account.Username}
+        displayName={displayName}
+        showUsername={!!account.Alias && !store.hideUsernames}
+        description={account.Description?.trim() || ""}
+        valid={account.Valid}
+        freshness={freshness}
+        lastUsed={timeAgo(account.LastUse)}
+        avatarUrl={store.avatarUrls.get(account.UserID)}
+        hideAvatar={store.hideUsernames && !store.showAvatarsWhenHidden}
+        wrapLongNames={store.settings?.General?.WrapLongNames === "true"}
+        showPresence={store.settings?.General?.ShowPresence === "true"}
+        presenceType={store.presenceByUserId.get(account.UserID) ?? 0}
+        launchedLocally={store.launchedByProgram.has(account.UserID)}
+        isJoining={store.joiningAccounts.has(account.UserID)}
+        selected={selected}
+        multiMode={store.selectedIds.size > 1}
+      />
     </div>
   );
 }
