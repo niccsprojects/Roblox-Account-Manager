@@ -2,13 +2,6 @@ fn cookie_header(security_token: &str) -> String {
     format!(".ROBLOSECURITY={}", security_token)
 }
 
-fn game_join_client() -> reqwest::Client {
-    reqwest::Client::builder()
-        .user_agent("Roblox/WinInet")
-        .build()
-        .unwrap()
-}
-
 async fn send_with_retry<F>(mut make_request: F) -> Result<reqwest::Response, String>
 where
     F: FnMut() -> reqwest::RequestBuilder,
