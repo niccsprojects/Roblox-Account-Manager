@@ -909,5 +909,15 @@
   "{{count}} keys": "{{count}} Schlüssel",
   "{{count}} on cooldown": "{{count}} im Cooldown",
   "{{count}} rejected": "{{count}} abgelehnt",
-  "Notifications": "Benachrichtigungen"
+  "Notifications": "Benachrichtigungen",
+  "Browser for logins and accounts": "Browser für Anmeldungen und Konten",
+  "Your installed browser runs with a separate profile. RAM never reads your own browser data": "Dein installierter Browser läuft mit einem eigenen Profil. RAM liest niemals deine eigenen Browserdaten",
+  "Automatic": "Automatisch",
+  "Bundled browser": "Mitgelieferter Browser",
+  "RAM found {{browser}} on this computer and will open the account there.": "RAM hat {{browser}} auf diesem Computer gefunden und öffnet das Konto dort.",
+  "It starts with a throwaway profile that is deleted when you close the window.": "Er startet mit einem Wegwerfprofil, das beim Schließen des Fensters gelöscht wird.",
+  "RAM only writes this account's cookie into that profile and reads nothing back.": "RAM schreibt nur das Cookie dieses Kontos in dieses Profil und liest nichts zurück.",
+  "Use bundled instead": "Stattdessen mitgelieferten verwenden",
+  "Installed browser": "Installierter Browser",
+  "No Chrome, Edge, Brave or Helium installation found, the bundled browser is used": "Keine Installation von Chrome, Edge, Brave oder Helium gefunden, der mitgelieferte Browser wird verwendet"
 }

@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Child;
 use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::AppHandle;
 
@@ -35,11 +36,35 @@ impl ChromiumManager {
         Ok(Self::profiles_root(app)?.join("_login"))
     }
 
+    pub fn installed_login_profile(app: &AppHandle, browser_id: &str) -> Result<PathBuf, String> {
+        Ok(Self::profiles_root(app)?.join(format!("_login-{}", browser_id)))
+    }
+
+    pub fn sessions_root(app: &AppHandle) -> Result<PathBuf, String> {
+        Ok(Self::profiles_root(app)?.with_file_name("browser-sessions"))
+    }
+
+    pub fn session_profile(app: &AppHandle, user_id: i64) -> Result<PathBuf, String> {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        Ok(Self::sessions_root(app)?.join(format!("{}-{}", user_id, stamp)))
+    }
+
     pub fn is_alive(&self, user_id: i64) -> bool {
         let mut children = self.children.lock().unwrap();
         match children.get_mut(&user_id) {
             Some(child) => matches!(child.try_wait(), Ok(None)),
             None => false,
+        }
+    }
+
+    pub fn is_tracked(&self, user_id: i64, pid: u32) -> bool {
+        let mut children = self.children.lock().unwrap();
+        match children.get_mut(&user_id) {
+            Some(child) if child.id() == pid => matches!(child.try_wait(), Ok(None)),
+            _ => false,
         }
     }
 
