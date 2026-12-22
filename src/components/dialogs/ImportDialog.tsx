@@ -5,7 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useStore } from "../../store";
 import { usePrompt } from "../../hooks/usePrompt";
 import { SlidingTabBar } from "../ui/SlidingTabBar";
-import { useTr } from "../../i18n/text";
+import { tr, useTr } from "../../i18n/text";
 import { COOKIE_PATTERN } from "../../utils/cookies";
 import { Modal, ModalTitle } from "../ui/Modal";
 
@@ -68,14 +68,13 @@ export function ImportDialog({
 
   const { addToast } = store;
   useEffect(() => {
-    if (!open) return;
     const pending = listen("login-autofill-failed", () =>
-      addToast(t("Automatic sign in did not finish. Complete it in the browser window")),
+      addToast(tr("Automatic sign in did not finish. Complete it in the browser window")),
     );
     return () => {
       pending.then((unlisten) => unlisten()).catch(() => {});
     };
-  }, [open, addToast, t]);
+  }, [addToast]);
 
   useEffect(() => {
     if (open && tab === "cookie" && textareaRef.current) {
