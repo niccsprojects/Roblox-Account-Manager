@@ -1,6 +1,7 @@
 use crate::data::atomic_file;
 use std::ffi::OsStr;
 use std::fs::{self, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::SystemTime;
@@ -139,8 +140,8 @@ fn copy_checked(from: &Path, to: &Path) -> std::io::Result<()> {
         return Ok(());
     }
     let content = fs::read(from)?;
-    fs::write(to, &content)?;
-    let copy = File::options().write(true).open(to)?;
+    let mut copy = atomic_file::create_private(to)?;
+    copy.write_all(&content)?;
     copy.set_modified(fs::metadata(from)?.modified()?)?;
     copy.sync_all()?;
     drop(copy);
