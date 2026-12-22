@@ -256,6 +256,8 @@
   "Loading release notes...": "Versionshinweise werden geladen...",
   "Could not load release notes": "Versionshinweise konnten nicht geladen werden",
   "Download Update": "Update herunterladen",
+  "Open Release Page": "Release-Seite öffnen",
+  "This is the portable version, so it cannot update itself. Download the new portable file from the release page and replace this one.": "Dies ist die portable Version, sie kann sich nicht selbst aktualisieren. Lade die neue portable Datei von der Release-Seite herunter und ersetze damit diese.",
   "Downloading update...": "Update wird heruntergeladen...",
   "Install & Restart": "Installieren & Neustarten",
   "Installing...": "Installiert...",

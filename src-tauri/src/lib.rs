@@ -318,6 +318,7 @@ pub fn run() {
             check_for_updates_with_channels,
             download_selected_update,
             install_selected_update,
+            open_update_release_page,
             test_auth,
             validate_cookie,
             get_csrf_token,
