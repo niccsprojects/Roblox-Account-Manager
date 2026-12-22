@@ -531,6 +531,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const devMode = settings?.Developer?.DevMode === "true";
   const hiddenNameLetters = parseInt(settings?.General?.HiddenNameLetters || "0") || 0;
+  const visibleNameRef = useRef((name: string) => name);
+  visibleNameRef.current = (name) => (hideUsernames ? maskName(name, hiddenNameLetters) : name);
   const showAvatarsWhenHidden = settings?.General?.ShowAvatarsWhenHidden === "true";
   const hideRobuxWhenHidden = settings?.General?.HideRobuxWhenHidden === "true";
 
@@ -1275,8 +1277,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   function accountDisplayName(userId: number): string {
     const launchAccount = accounts.find((a) => a.UserID === userId);
-    const name = launchAccount?.Alias || launchAccount?.Username || String(userId);
-    return hideUsernames ? maskName(name, hiddenNameLetters) : name;
+    return visibleNameRef.current(launchAccount?.Alias || launchAccount?.Username || String(userId));
   }
 
   async function launchFollow(userId: number, target: FollowTarget) {
