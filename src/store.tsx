@@ -112,6 +112,12 @@ export interface BrowserDownloadState {
   error: string | null;
 }
 
+export interface LaunchTarget {
+  placeId: number;
+  jobId: string;
+  launchData: string;
+}
+
 export interface BottingAccountStatus {
   userId: number;
   isPlayer: boolean;
@@ -121,10 +127,14 @@ export interface BottingAccountStatus {
   nextRestartAtMs: number | null;
   playerGraceUntilMs: number | null;
   lastError: string | null;
+  target: LaunchTarget;
+  hasOwnTarget: boolean;
+  launchedTarget: LaunchTarget | null;
 }
 
 export interface BottingStatus {
   active: boolean;
+  supportsAccountTargets: boolean;
   startedAtMs: number | null;
   placeId: number;
   jobId: string;
@@ -2291,6 +2301,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             ? { ...prev, active: false }
             : {
                 active: false,
+                supportsAccountTargets: true,
                 startedAtMs: null,
                 placeId: 0,
                 jobId: "",

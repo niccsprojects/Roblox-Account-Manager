@@ -348,6 +348,8 @@ pub fn run() {
             stop_botting_mode,
             get_botting_mode_status,
             add_botting_accounts,
+            set_botting_account_targets,
+            remove_botting_accounts,
             set_botting_player_accounts,
             botting_account_action,
             start_generator,
