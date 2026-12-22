@@ -128,7 +128,7 @@ async fn handle_set_field(
     };
 
     account.set_field(field_name, field_value);
-    match state.accounts.update(account) {
+    match state.accounts.update_details(account) {
         Ok(_) => reply(200, "Field set successfully", v2),
         Err(e) => reply(500, &e, v2),
     }
@@ -164,7 +164,7 @@ async fn handle_remove_field(
     };
 
     account.remove_field(field_name);
-    match state.accounts.update(account) {
+    match state.accounts.update_details(account) {
         Ok(_) => reply(200, "Field removed successfully", v2),
         Err(e) => reply(500, &e, v2),
     }
@@ -200,7 +200,7 @@ async fn handle_set_alias(
     };
 
     account.alias = body;
-    match state.accounts.update(account) {
+    match state.accounts.update_details(account) {
         Ok(_) => reply(200, "Alias set successfully", v2),
         Err(e) => reply(500, &e, v2),
     }
@@ -236,7 +236,7 @@ async fn handle_set_description(
     };
 
     account.description = body;
-    match state.accounts.update(account) {
+    match state.accounts.update_details(account) {
         Ok(_) => reply(200, "Description set successfully", v2),
         Err(e) => reply(500, &e, v2),
     }
@@ -272,7 +272,7 @@ async fn handle_append_description(
     };
 
     account.description.push_str(&body);
-    match state.accounts.update(account) {
+    match state.accounts.update_details(account) {
         Ok(_) => reply(200, "Description appended successfully", v2),
         Err(e) => reply(500, &e, v2),
     }

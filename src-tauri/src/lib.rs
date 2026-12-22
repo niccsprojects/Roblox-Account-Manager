@@ -297,6 +297,8 @@ pub fn run() {
             data::accounts::unlock_accounts,
             data::accounts::is_pass_lock_enabled,
             data::accounts::needs_password,
+            data::accounts::vault_backup_offer,
+            data::accounts::restore_vault_backup,
             data::accounts::set_encryption_password,
             data::accounts::reorder_accounts,
             data::accounts::import_old_account_data,

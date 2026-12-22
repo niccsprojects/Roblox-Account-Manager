@@ -324,8 +324,9 @@ export interface StoreValue {
   setError: (e: string | null) => void;
   needsPassword: boolean;
   unlocking: boolean;
-  unlock: (password: string) => Promise<void>;
+  unlock: (password: string) => Promise<boolean>;
   retryAutoUnlock: () => Promise<boolean>;
+  restoreVaultBackup: (password: string | null) => Promise<void>;
   encryptionSetupOpen: boolean;
   encryptionSetupMode: "firstRun" | "settings";
   accountsEncrypted: boolean | null;
@@ -833,9 +834,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   async function refreshCookie(userId: number): Promise<boolean> {
-    const ok = await invoke<boolean>("refresh_cookie", { userId });
-    await loadAccounts();
-    return ok;
+    try {
+      return await invoke<boolean>("refresh_cookie", { userId });
+    } finally {
+      await loadAccounts();
+    }
   }
 
   async function moveToGroup(userIds: number[], group: string) {
@@ -1888,11 +1891,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     refreshEncryptionState,
   ]);
 
-  async function unlock(password: string) {
+  async function unlock(password: string): Promise<boolean> {
     setUnlocking(true);
     setError(null);
     try {
       await invoke("unlock_accounts", { password });
+      setNeedsPassword(false);
+      await loadAccounts();
+      await refreshEncryptionState();
+      return true;
+    } catch (e) {
+      setError(String(e));
+      return false;
+    } finally {
+      setUnlocking(false);
+    }
+  }
+
+  async function restoreVaultBackup(password: string | null) {
+    setUnlocking(true);
+    setError(null);
+    try {
+      await invoke("restore_vault_backup", { password });
       setNeedsPassword(false);
       await loadAccounts();
       await refreshEncryptionState();
@@ -2392,7 +2412,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const daysSinceRefresh =
           (now - new Date(account.LastAttemptedRefresh).getTime()) / 86400000;
         if (daysSinceRefresh < 7) continue;
-        await refreshCookie(account.UserID);
+        await refreshCookie(account.UserID).catch(() => {});
         await new Promise((r) => setTimeout(r, 5000));
       }
     }, 5 * 60 * 1000);
@@ -2658,6 +2678,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     unlocking,
     unlock,
     retryAutoUnlock,
+    restoreVaultBackup,
     encryptionSetupOpen,
     encryptionSetupMode,
     accountsEncrypted,

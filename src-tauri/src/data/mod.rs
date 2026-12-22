@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod atomic_file;
 pub mod crypto;
 pub mod scripts;
 pub mod settings;

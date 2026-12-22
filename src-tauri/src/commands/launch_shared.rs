@@ -316,16 +316,16 @@ use platform::windows as client_platform;
 
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 pub(crate) fn record_account_launch(state: &AccountStore, user_id: i64) -> Result<String, String> {
-    let mut account = get_account(state, user_id)?;
-    account.last_use = chrono::Utc::now();
-    if account.browser_tracker_id.trim().is_empty() {
-        account.browser_tracker_id = client_platform::generate_browser_tracker_id();
-    }
-    let browser_tracker_id = account.browser_tracker_id.trim().to_string();
-    if let Err(error) = state.update(account) {
+    let saved = state.modify(user_id, |account| {
+        account.last_use = chrono::Utc::now();
+        if account.browser_tracker_id.trim().is_empty() {
+            account.browser_tracker_id = client_platform::generate_browser_tracker_id();
+        }
+    });
+    if let Err(error) = saved {
         eprintln!("Warning: Failed to save last use for {}: {}", user_id, error);
     }
-    Ok(browser_tracker_id)
+    Ok(get_account(state, user_id)?.browser_tracker_id.trim().to_string())
 }
 
 #[derive(Debug, Clone, serde::Serialize, Default)]

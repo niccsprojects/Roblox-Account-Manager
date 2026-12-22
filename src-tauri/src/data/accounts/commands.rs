@@ -41,7 +41,7 @@ pub fn update_account(
     state: tauri::State<'_, AccountStore>,
     account: Account,
 ) -> Result<bool, String> {
-    state.update(account)
+    state.update_details(account)
 }
 
 #[tauri::command]
@@ -63,6 +63,30 @@ pub fn needs_password(
     settings: tauri::State<'_, SettingsStore>,
 ) -> Result<bool, String> {
     state.needs_password(&crate::data::vault_recovery_candidates(&settings))
+}
+
+#[tauri::command]
+pub fn vault_backup_offer(
+    state: tauri::State<'_, AccountStore>,
+    settings: tauri::State<'_, SettingsStore>,
+    password: Option<String>,
+) -> Result<Option<VaultBackup>, String> {
+    state.backup_offer(
+        password.as_deref(),
+        &crate::data::vault_recovery_candidates(&settings),
+    )
+}
+
+#[tauri::command]
+pub fn restore_vault_backup(
+    state: tauri::State<'_, AccountStore>,
+    settings: tauri::State<'_, SettingsStore>,
+    password: Option<String>,
+) -> Result<(), String> {
+    state.restore_backup(
+        password.as_deref(),
+        &crate::data::vault_recovery_candidates(&settings),
+    )
 }
 
 #[tauri::command]

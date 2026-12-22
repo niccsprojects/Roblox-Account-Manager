@@ -35,7 +35,7 @@ impl NexusServer {
         let accounts = self.accounts.lock().unwrap();
         let path = Self::data_path();
         if let Ok(json) = serde_json::to_string_pretty(&*accounts) {
-            let _ = fs::write(path, json);
+            let _ = crate::data::atomic_file::write(&path, json.as_bytes());
         }
     }
 
