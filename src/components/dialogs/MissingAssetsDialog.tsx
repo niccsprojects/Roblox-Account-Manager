@@ -122,7 +122,7 @@ export function MissingAssetsDialog() {
         <ModalTitle className="text-sm font-semibold text-zinc-100">
           {t("Missing Assets for {{username}}", { username: data.username })}
         </ModalTitle>
-        <button
+        <button aria-label={t("Close")}
           onClick={handleClose}
           className="text-zinc-600 hover:text-zinc-400 transition-colors"
         >

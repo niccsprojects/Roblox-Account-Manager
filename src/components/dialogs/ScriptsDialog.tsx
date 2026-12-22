@@ -2853,7 +2853,7 @@ await ram.settings.set("endpoint", "http://127.0.0.1:3847/ram/bridge");
           <ModalTitle className="text-[15px] font-semibold text-zinc-100">{t("Scripts")}</ModalTitle>
         </div>
         <div className="flex items-center gap-2">
-          <button
+          <button aria-label={t("Close")}
             onClick={onClose}
             className="p-1 rounded-md text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 transition-colors"
           >

@@ -1,9 +1,27 @@
-import type { ReactNode } from "react";
+import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import {
   Tooltip as SdkTooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@ui-sdk/react/tooltip";
+
+type TriggerProps = { children?: ReactNode; disabled?: boolean; "aria-label"?: string };
+
+function hasText(node: ReactNode): boolean {
+  if (typeof node === "string" || typeof node === "number") return true;
+  if (Array.isArray(node)) return node.some(hasText);
+  return isValidElement<TriggerProps>(node) && hasText(node.props.children);
+}
+
+function asTrigger(children: ReactNode, content: ReactNode): ReactElement | null {
+  if (!isValidElement<TriggerProps>(children) || typeof children.type !== "string") return null;
+  const { props, type } = children;
+  if (props.disabled !== undefined) return null;
+  const unnamed = type === "button" && !props["aria-label"] && !hasText(props.children);
+  return unnamed && typeof content === "string"
+    ? cloneElement(children, { "aria-label": content })
+    : children;
+}
 
 export function Tooltip({
   content,
@@ -18,9 +36,14 @@ export function Tooltip({
   maxWidth?: number;
   delayMs?: number;
 }) {
+  const trigger = asTrigger(children, content);
   return (
     <SdkTooltip delay={delayMs}>
-      <TooltipTrigger render={<span className="inline-flex" />}>{children}</TooltipTrigger>
+      {trigger ? (
+        <TooltipTrigger render={trigger} />
+      ) : (
+        <TooltipTrigger render={<span className="inline-flex" />}>{children}</TooltipTrigger>
+      )}
       <TooltipContent
         side={side}
         sideOffset={8}

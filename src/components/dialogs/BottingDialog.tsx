@@ -599,7 +599,7 @@ export function BottingDialog({ open, onClose }: BottingDialogProps) {
           >
             {status?.active ? t("RUNNING") : t("IDLE")}
           </span>
-          <button
+          <button aria-label={t("Close")}
             onClick={onClose}
             className="p-1 rounded-md theme-muted hover:text-[var(--panel-fg)] transition-colors"
           >

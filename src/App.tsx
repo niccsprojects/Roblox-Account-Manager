@@ -52,6 +52,7 @@ function AppContent() {
     !!store.browserNotice ||
     store.afkDialogOpen ||
     store.settingsOpen ||
+    store.versionsDialogOpen ||
     store.serverListOpen ||
     store.importDialogOpen ||
     store.accountFieldsOpen ||

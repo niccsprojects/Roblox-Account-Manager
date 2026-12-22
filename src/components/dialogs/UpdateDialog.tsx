@@ -629,7 +629,7 @@ export function UpdateDialog() {
       <div className="flex items-center justify-between px-5 pt-5 pb-3">
         <ModalTitle className="text-sm font-semibold text-[var(--panel-fg)]">{t("Update Available")}</ModalTitle>
         {phase !== "downloading" && phase !== "installing" && (
-          <button onClick={handleClose} className="theme-muted hover:opacity-100 transition-opacity">
+          <button aria-label={t("Close")} onClick={handleClose} className="theme-muted hover:opacity-100 transition-opacity">
             <X size={16} strokeWidth={2} />
           </button>
         )}

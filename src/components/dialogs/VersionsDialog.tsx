@@ -277,7 +277,7 @@ export function VersionsDialog({ open, onClose }: VersionsDialogProps) {
         <ModalTitle className="text-[15px] font-semibold text-zinc-100 tracking-tight">
           {t("Roblox Versions")}
         </ModalTitle>
-        <button
+        <button aria-label={t("Close")}
           onClick={onClose}
           className="p-1 rounded-md text-zinc-600 hover:text-zinc-400 hover:bg-zinc-800 transition-colors"
         >

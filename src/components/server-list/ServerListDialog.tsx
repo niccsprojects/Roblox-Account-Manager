@@ -111,7 +111,7 @@ export function ServerListDialog({ open, onClose }: ServerListDialogProps) {
             </span>
           )}
         </div>
-        <button
+        <button aria-label={t("Close")}
           onClick={onClose}
           className="p-1 rounded-md text-zinc-600 hover:text-zinc-400 hover:bg-zinc-800 transition-colors"
         >

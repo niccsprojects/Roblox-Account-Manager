@@ -95,7 +95,7 @@ export function AccountFieldsDialog({ open, onClose }: { open: boolean; onClose:
               +
             </button>
           </Tooltip>
-          <button onClick={onClose} className="text-zinc-600 hover:text-zinc-400 transition-colors">
+          <button aria-label={t("Close")} onClick={onClose} className="text-zinc-600 hover:text-zinc-400 transition-colors">
             <X size={16} strokeWidth={2} />
           </button>
         </div>

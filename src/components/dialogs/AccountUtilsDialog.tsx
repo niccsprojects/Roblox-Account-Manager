@@ -400,7 +400,7 @@ export function AccountUtilsDialog({ open, onClose }: { open: boolean; onClose: 
     >
       <div className="flex items-center justify-between px-5 pt-4 pb-3 shrink-0">
         <ModalTitle className="text-sm font-semibold text-zinc-100">{t("Account Utilities")}</ModalTitle>
-        <button onClick={onClose} className="text-zinc-600 hover:text-zinc-400 transition-colors">
+        <button aria-label={t("Close")} onClick={onClose} className="text-zinc-600 hover:text-zinc-400 transition-colors">
           <X size={16} strokeWidth={2} />
         </button>
       </div>

@@ -323,7 +323,7 @@ export function NexusDialog({ open, onClose }: { open: boolean; onClose: () => v
           >
             {status.running ? tr("Stop") : tr("Start")}
           </button>
-          <button onClick={onClose} className="p-1 rounded-md text-zinc-600 hover:text-zinc-400 hover:bg-zinc-800 transition-colors">
+          <button aria-label={tr("Close")} onClick={onClose} className="p-1 rounded-md text-zinc-600 hover:text-zinc-400 hover:bg-zinc-800 transition-colors">
             <X size={16} strokeWidth={2} />
           </button>
         </div>
