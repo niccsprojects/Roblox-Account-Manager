@@ -178,7 +178,7 @@ impl ProcessTracker {
 
     pub fn kill_for_user(&self, user_id: i64) -> bool {
         if let Some(pid) = self.get_pid(user_id) {
-            if kill_process(pid).is_ok() {
+            if is_roblox_pid_alive(pid) && kill_process(pid).is_ok() {
                 let exited = wait_for_process_exit(pid, Duration::from_millis(1200));
                 if exited {
                     self.untrack(user_id);
@@ -200,7 +200,7 @@ impl ProcessTracker {
             return true;
         };
 
-        let exited = if kill_process(pid).is_ok() {
+        let exited = if is_roblox_pid_alive(pid) && kill_process(pid).is_ok() {
             wait_for_process_exit(pid, Duration::from_millis(timeout_ms.max(250)))
         } else {
             !is_roblox_pid_alive(pid)
@@ -318,5 +318,33 @@ impl ProcessTracker {
         }
 
         dead_user_ids
+    }
+}
+
+#[cfg(test)]
+mod tracker_tests {
+    use super::*;
+
+    #[test]
+    fn closing_a_client_spares_a_program_that_reused_its_pid() {
+        let mut other = std::process::Command::new("ping")
+            .args(["-n", "30", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .unwrap();
+        let tracker = ProcessTracker::new();
+
+        tracker.track(1, other.id(), String::new());
+        assert!(tracker.kill_for_user(1));
+        assert_eq!(tracker.get_pid(1), None);
+
+        tracker.track(1, other.id(), String::new());
+        assert!(tracker.kill_for_user_graceful(1, 250));
+        assert_eq!(tracker.get_pid(1), None);
+
+        let still_running = other.try_wait().unwrap().is_none();
+        let _ = other.kill();
+        assert!(still_running);
     }
 }
