@@ -31,6 +31,7 @@ export interface ScriptLogEntry {
   level: ScriptLogLevel;
   source: "script" | "host";
   message: string;
+  detail?: string;
 }
 
 export type ScriptUiElementType =
@@ -70,6 +71,7 @@ export interface ScriptRuntimeState {
   startedAtMs: number | null;
   stoppedAtMs: number | null;
   lastError: string | null;
+  errorLine: number | null;
   uiElements: ScriptUiElement[];
 }
 
@@ -93,6 +95,8 @@ export interface WorkerScriptFinished {
 export interface WorkerScriptError {
   type: "script-error";
   error: string;
+  summary: string;
+  line: number | null;
 }
 
 export type WorkerIncomingMessage =

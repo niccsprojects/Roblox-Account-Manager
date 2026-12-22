@@ -66,6 +66,22 @@ function toMessage(value) {
   }
 }
 
+let scriptLineOffset = 0;
+
+function describeError(error) {
+  const cause = (error && error.scriptError) || error;
+  const text = toMessage(cause);
+  const match = text.match(/<anonymous>:(\d+):\d+/);
+  const line = match ? Number(match[1]) - scriptLineOffset : 0;
+  const summary = cause instanceof Error && cause.message ? cause.message : text;
+  return {
+    type: "script-error",
+    error: toMessage(error),
+    summary: summary.split("\n")[0],
+    line: line > 0 ? line : null,
+  };
+}
+
 function createHostError(message) {
   const err = new Error(message || "Unknown host error");
   return err;
@@ -573,6 +589,7 @@ function createSandboxRunner(source) {
     BLOCKED_BINDINGS_SOURCE,
     source,
   ].join("\n");
+  scriptLineOffset = body.split("\n").length - source.split("\n").length + 2;
   return new AsyncFunction(
     "__ram",
     "__metadata",
@@ -689,15 +706,14 @@ async function runUserScript(code, metadata) {
       safeQueueMicrotask
     );
   } catch (error) {
-    throw new Error("Script runtime failed: " + toMessage(error));
+    const failure = new Error("Script runtime failed: " + toMessage(error));
+    failure.scriptError = error;
+    throw failure;
   }
 }
 
 self.addEventListener("unhandledrejection", (event) => {
-  safePostMessage({
-    type: "script-error",
-    error: toMessage(event.reason),
-  });
+  safePostMessage(describeError(event.reason));
 });
 
 self.onmessage = async (event) => {
@@ -735,7 +751,7 @@ self.onmessage = async (event) => {
       await runUserScript(message.code || "", message.metadata || {});
       safePostMessage({ type: "script-finished" });
     } catch (err) {
-      safePostMessage({ type: "script-error", error: toMessage(err) });
+      safePostMessage(describeError(err));
     }
     return;
   }

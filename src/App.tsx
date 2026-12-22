@@ -31,7 +31,7 @@ const GeneratorDialog = lazy(() => import("./components/dialogs/GeneratorDialog"
 const AfkDialog = lazy(() => import("./components/dialogs/AfkDialog").then((m) => ({ default: m.AfkDialog })));
 const VersionsDialog = lazy(() => import("./components/dialogs/VersionsDialog").then((m) => ({ default: m.VersionsDialog })));
 const InstalledBrowserNoticeDialog = lazy(() => import("./components/dialogs/InstalledBrowserNoticeDialog").then((m) => ({ default: m.InstalledBrowserNoticeDialog })));
-const ScriptsDialog = lazy(() => import("./components/dialogs/ScriptsDialog").then((m) => ({ default: m.ScriptsDialog })));
+const ScriptsDialog = lazy(() => import("./components/scripting/ScriptsDialog").then((m) => ({ default: m.ScriptsDialog })));
 
 function OnFirstOpen({ open, children }: { open: boolean; children: ReactNode }) {
   const opened = useRef(false);
