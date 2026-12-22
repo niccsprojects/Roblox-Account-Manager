@@ -524,7 +524,7 @@ export function BottingDialog({ open, onClose }: BottingDialogProps) {
           if (status?.active) void store.setBottingPlayerAccounts([]);
         }}
         className={`w-full text-left px-3 py-2 text-[12px] transition-colors ${
-          playerUserIds.length === 0 ? "bg-[var(--textboxes-bg)] text-[var(--textboxes-fg)] outline -outline-offset-1 outline-[var(--accent-color)]" : "text-[var(--textboxes-fg)]"
+          playerUserIds.length === 0 ? "bg-[var(--textboxes-bg)] text-[var(--textboxes-fg)] outline -outline-offset-1 outline-[var(--accent-color)]" : "text-[var(--panel-fg)]"
         }`}
         highlightClassName={playerUserIds.length === 0 ? "" : "bg-[var(--panel-soft)]"}
       >
@@ -541,7 +541,7 @@ export function BottingDialog({ open, onClose }: BottingDialogProps) {
               void handleTogglePlayer(a.UserID);
             }}
             className={`w-full text-left px-3 py-2 text-[12px] transition-colors ${
-              active ? "bg-[var(--textboxes-bg)] text-[var(--textboxes-fg)] outline -outline-offset-1 outline-[var(--accent-color)]" : "text-[var(--textboxes-fg)]"
+              active ? "bg-[var(--textboxes-bg)] text-[var(--textboxes-fg)] outline -outline-offset-1 outline-[var(--accent-color)]" : "text-[var(--panel-fg)]"
             }`}
             highlightClassName={active ? "" : "bg-[var(--panel-soft)]"}
           >
