@@ -1,7 +1,7 @@
-import { useState, useRef, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useStore } from "../../store";
 import { usePrompt } from "../../hooks/usePrompt";
+import { DropdownMenu, MenuDivider, MenuEntry } from "../ui/Menu";
 import { Tooltip } from "../ui/Tooltip";
 import { tr, useTr } from "../../i18n/text";
 import { ENABLE_NEXUS } from "../../featureFlags";
@@ -11,56 +11,36 @@ export function Toolbar() {
   const t = useTr();
   const store = useStore();
   const prompt = usePrompt();
-  const [addMenuOpen, setAddMenuOpen] = useState(false);
-  const addRef = useRef<HTMLDivElement>(null);
   const activeToggleStyle = "border theme-accent-border bg-[var(--textboxes-bg)] text-[var(--textboxes-fg)]";
 
-  useEffect(() => {
-    if (!addMenuOpen) return;
-    function handleClick(e: MouseEvent) {
-      if (addRef.current && !addRef.current.contains(e.target as Node)) {
-        setAddMenuOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, [addMenuOpen]);
-
   function handleBrowserLogin() {
-    setAddMenuOpen(false);
     store.openLoginBrowser();
   }
 
   function handleUserPassLogin() {
-    setAddMenuOpen(false);
     store.setImportDialogTab("userpass");
     store.setImportDialogOpen(true);
   }
 
   function handleImportCookie() {
-    setAddMenuOpen(false);
     store.setImportDialogTab("cookie");
     store.setImportDialogOpen(true);
   }
 
   function handleImportOldAccountData() {
-    setAddMenuOpen(false);
     store.setImportDialogTab("legacy");
     store.setImportDialogOpen(true);
   }
 
   function handleOpenGenerator() {
-    setAddMenuOpen(false);
     store.setGeneratorDialogOpen(true);
   }
 
   function handleOpenVersions() {
-    setAddMenuOpen(false);
     store.setVersionsDialogOpen(true);
   }
 
   async function handleQuickAdd() {
-    setAddMenuOpen(false);
     const input = await prompt(tr("Cookie or username"));
     if (!input?.trim()) return;
     const value = input.trim();
@@ -169,71 +149,76 @@ export function Toolbar() {
 
         <div className="w-px h-5 mx-1 bg-[var(--border-color)]" />
 
-        <div ref={addRef} className="relative">
-          <button
-            onClick={() => setAddMenuOpen(!addMenuOpen)}
-            className="theme-btn flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors"
+        <DropdownMenu
+          triggerClassName="theme-btn flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors"
+          trigger={
+            <>
+              <Plus size={14} strokeWidth={2.5} />
+              {t("Add")}
+              <ChevronDown size={10} strokeWidth={2.5} />
+            </>
+          }
+          className="w-52 py-1"
+        >
+          <MenuEntry
+            onSelect={handleQuickAdd}
+            className="flex items-center gap-2.5 w-full px-3.5 py-2 text-sm text-[var(--panel-fg)] text-left"
+            highlightClassName="bg-[var(--panel-soft)]"
           >
-            <Plus size={14} strokeWidth={2.5} />
-            {t("Add")}
-            <ChevronDown size={10} strokeWidth={2.5} />
-          </button>
-          {addMenuOpen && (
-            <div className="theme-panel theme-border absolute right-0 top-full mt-1.5 w-52 border rounded-xl shadow-2xl z-50 animate-scale-in py-1">
-              <button
-                onClick={handleQuickAdd}
-                className="flex items-center gap-2.5 w-full px-3.5 py-2 text-sm text-[var(--panel-fg)] hover:bg-[var(--panel-soft)] text-left"
-              >
-                <Plus size={14} strokeWidth={1.5} className="theme-muted" />
-                {t("Quick Add")}
-              </button>
-              <button
-                onClick={handleBrowserLogin}
-                className="flex items-center gap-2.5 w-full px-3.5 py-2 text-sm text-[var(--panel-fg)] hover:bg-[var(--panel-soft)] text-left"
-              >
-                <Globe size={14} strokeWidth={1.5} className="theme-muted" />
-                {t("Browser Login")}
-              </button>
-              <button
-                onClick={handleUserPassLogin}
-                className="flex items-center gap-2.5 w-full px-3.5 py-2 text-sm text-[var(--panel-fg)] hover:bg-[var(--panel-soft)] text-left"
-              >
-                <KeyRound size={14} strokeWidth={1.5} className="theme-muted" />
-                {t("User:Pass Login")}
-              </button>
-              <div className="my-1 border-t theme-border" />
-              <button
-                onClick={handleImportCookie}
-                className="flex items-center gap-2.5 w-full px-3.5 py-2 text-sm text-[var(--panel-fg)] hover:bg-[var(--panel-soft)] text-left"
-              >
-                <File size={14} strokeWidth={1.5} className="theme-muted" />
-                {t("Import Cookie")}
-              </button>
-              <button
-                onClick={handleImportOldAccountData}
-                className="flex items-center gap-2.5 w-full px-3.5 py-2 text-sm text-[var(--panel-fg)] hover:bg-[var(--panel-soft)] text-left"
-              >
-                <FileText size={14} strokeWidth={1.5} className="theme-muted" />
-                {t("Import Old Account Data")}
-              </button>
-              <div className="my-1 border-t theme-border" />
-              <button
-                onClick={handleOpenGenerator}
-                className="flex items-center gap-2.5 w-full px-3.5 py-2 text-sm text-[var(--panel-fg)] hover:bg-[var(--panel-soft)] text-left"
-              >
-                <UserPlus size={14} strokeWidth={1.5} className="theme-muted" />
-                {t("Account Generator")}
-              </button>
-              <button
-                onClick={handleOpenVersions}
-                className="flex items-center gap-2.5 w-full px-3.5 py-2 text-sm text-[var(--panel-fg)] hover:bg-[var(--panel-soft)] text-left"
-              >
-                <Package size={14} strokeWidth={1.5} className="theme-muted" />
-                {t("Roblox Versions")}
-              </button>
-            </div>
-          )}
-        </div>
+            <Plus size={14} strokeWidth={1.5} className="theme-muted" />
+            {t("Quick Add")}
+          </MenuEntry>
+          <MenuEntry
+            onSelect={handleBrowserLogin}
+            className="flex items-center gap-2.5 w-full px-3.5 py-2 text-sm text-[var(--panel-fg)] text-left"
+            highlightClassName="bg-[var(--panel-soft)]"
+          >
+            <Globe size={14} strokeWidth={1.5} className="theme-muted" />
+            {t("Browser Login")}
+          </MenuEntry>
+          <MenuEntry
+            onSelect={handleUserPassLogin}
+            className="flex items-center gap-2.5 w-full px-3.5 py-2 text-sm text-[var(--panel-fg)] text-left"
+            highlightClassName="bg-[var(--panel-soft)]"
+          >
+            <KeyRound size={14} strokeWidth={1.5} className="theme-muted" />
+            {t("User:Pass Login")}
+          </MenuEntry>
+          <MenuDivider className="my-1 border-t theme-border" />
+          <MenuEntry
+            onSelect={handleImportCookie}
+            className="flex items-center gap-2.5 w-full px-3.5 py-2 text-sm text-[var(--panel-fg)] text-left"
+            highlightClassName="bg-[var(--panel-soft)]"
+          >
+            <File size={14} strokeWidth={1.5} className="theme-muted" />
+            {t("Import Cookie")}
+          </MenuEntry>
+          <MenuEntry
+            onSelect={handleImportOldAccountData}
+            className="flex items-center gap-2.5 w-full px-3.5 py-2 text-sm text-[var(--panel-fg)] text-left"
+            highlightClassName="bg-[var(--panel-soft)]"
+          >
+            <FileText size={14} strokeWidth={1.5} className="theme-muted" />
+            {t("Import Old Account Data")}
+          </MenuEntry>
+          <MenuDivider className="my-1 border-t theme-border" />
+          <MenuEntry
+            onSelect={handleOpenGenerator}
+            className="flex items-center gap-2.5 w-full px-3.5 py-2 text-sm text-[var(--panel-fg)] text-left"
+            highlightClassName="bg-[var(--panel-soft)]"
+          >
+            <UserPlus size={14} strokeWidth={1.5} className="theme-muted" />
+            {t("Account Generator")}
+          </MenuEntry>
+          <MenuEntry
+            onSelect={handleOpenVersions}
+            className="flex items-center gap-2.5 w-full px-3.5 py-2 text-sm text-[var(--panel-fg)] text-left"
+            highlightClassName="bg-[var(--panel-soft)]"
+          >
+            <Package size={14} strokeWidth={1.5} className="theme-muted" />
+            {t("Roblox Versions")}
+          </MenuEntry>
+        </DropdownMenu>
 
         <Tooltip content={t("Theme")} side="bottom">
           <button

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   AlertCircle,
@@ -18,7 +18,6 @@ import {
   X,
 } from "lucide-react";
 import { useStore } from "../../store";
-import { useModalClose } from "../../hooks/useModalClose";
 import { useConfirm, usePrompt } from "../../hooks/usePrompt";
 import { useTr } from "../../i18n/text";
 import {
@@ -34,8 +33,8 @@ import {
 } from "../../scripting/security";
 import { createScriptWorker } from "../../scripting/workerSource";
 import { Select } from "../ui/Select";
-import { MenuItemView, MenuLevel } from "../menus/MenuItemView";
-import type { MenuItem } from "../menus/MenuItemView";
+import { Checkbox } from "../ui/Checkbox";
+import { ContextMenuPopup, DropdownMenu, MenuDivider, MenuEntry, MenuItems, type MenuItem } from "../ui/Menu";
 import type {
   ManagedScript,
   ScriptLogEntry,
@@ -46,6 +45,7 @@ import type {
   ScriptWindowSnapshot,
   WorkerIncomingMessage,
 } from "../../scripting/types";
+import { Modal, ModalTitle } from "../ui/Modal";
 
 type ScriptTabId = "editor" | "ui" | "logs" | "api";
 
@@ -1223,7 +1223,6 @@ export function ScriptsDialog({ open, onClose }: ScriptsDialogProps) {
   const t = useTr();
   const prompt = usePrompt();
   const confirm = useConfirm();
-  const { visible, closing, handleClose } = useModalClose(open, onClose);
 
   const [scripts, setScripts] = useState<ManagedScript[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -1240,9 +1239,7 @@ export function ScriptsDialog({ open, onClose }: ScriptsDialogProps) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [apiSearch, setApiSearch] = useState("");
   const [showUnsafe, setShowUnsafe] = useState(false);
-  const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [scriptContextMenu, setScriptContextMenu] = useState<ScriptContextMenuState | null>(null);
-  const [scriptContextPos, setScriptContextPos] = useState<{ left: number; top: number } | null>(null);
 
   const scriptsRef = useRef<ManagedScript[]>([]);
   const workersRef = useRef<Map<string, WorkerRuntime>>(new Map());
@@ -1250,8 +1247,6 @@ export function ScriptsDialog({ open, onClose }: ScriptsDialogProps) {
   const autoStartDoneRef = useRef(false);
   const scriptSecurityRef = useRef<Record<string, string>>({});
   const importRef = useRef<HTMLInputElement>(null);
-  const newMenuRef = useRef<HTMLDivElement>(null);
-  const scriptContextRef = useRef<HTMLDivElement>(null);
   const logsContainerRef = useRef<HTMLDivElement>(null);
   const latestLogIdRef = useRef<string | null>(null);
   const snapshotRef = useRef<ScriptWindowSnapshot>({
@@ -1289,7 +1284,6 @@ export function ScriptsDialog({ open, onClose }: ScriptsDialogProps) {
 
   function closeScriptContextMenu() {
     setScriptContextMenu(null);
-    setScriptContextPos(null);
   }
 
   const scriptWindowSnapshot = useMemo<ScriptWindowSnapshot>(() => {
@@ -2452,71 +2446,6 @@ export function ScriptsDialog({ open, onClose }: ScriptsDialogProps) {
     }
   }, [selectedScript, draftDirty]);
 
-  useEffect(() => {
-    if (!visible) {
-      setNewMenuOpen(false);
-    }
-  }, [visible]);
-
-  useEffect(() => {
-    if (!newMenuOpen) return;
-
-    function handleMouseDown(event: MouseEvent) {
-      if (newMenuRef.current && !newMenuRef.current.contains(event.target as Node)) {
-        setNewMenuOpen(false);
-      }
-    }
-
-    function handleEsc(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setNewMenuOpen(false);
-      }
-    }
-
-    document.addEventListener("mousedown", handleMouseDown);
-    document.addEventListener("keydown", handleEsc);
-    return () => {
-      document.removeEventListener("mousedown", handleMouseDown);
-      document.removeEventListener("keydown", handleEsc);
-    };
-  }, [newMenuOpen]);
-
-  useEffect(() => {
-    if (!scriptContextMenu) return;
-
-    function handleMouseDown(event: MouseEvent) {
-      if (scriptContextRef.current && !scriptContextRef.current.contains(event.target as Node)) {
-        closeScriptContextMenu();
-      }
-    }
-
-    function handleEsc(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        closeScriptContextMenu();
-      }
-    }
-
-    document.addEventListener("mousedown", handleMouseDown);
-    document.addEventListener("keydown", handleEsc);
-    return () => {
-      document.removeEventListener("mousedown", handleMouseDown);
-      document.removeEventListener("keydown", handleEsc);
-    };
-  }, [scriptContextMenu]);
-
-  useLayoutEffect(() => {
-    if (!scriptContextMenu) return;
-    const el = scriptContextRef.current;
-    if (!el) return;
-
-    const pad = 8;
-    const width = el.offsetWidth || 220;
-    const height = el.offsetHeight || 260;
-    const left = Math.max(pad, Math.min(scriptContextMenu.x, window.innerWidth - width - pad));
-    const top = Math.max(pad, Math.min(scriptContextMenu.y, window.innerHeight - height - pad));
-    setScriptContextPos({ left, top });
-  }, [scriptContextMenu, contextScriptRuntime.status]);
-
   const filteredScripts = useMemo(() => {
     const lower = query.trim().toLowerCase();
     const all = scripts.filter((script) => {
@@ -2912,778 +2841,738 @@ await ram.settings.set("endpoint", "http://127.0.0.1:3847/ram/bridge");
       ]
     : [];
 
-  if (!visible) return null;
 
   return (
-    <div
-      className={`fixed inset-0 z-[70] flex items-center justify-center bg-black/65 backdrop-blur-sm ${
-        closing ? "animate-fade-out" : "animate-fade-in"
-      }`}
-      onClick={handleClose}
+    <Modal
+      open={open}
+      onClose={onClose}
+      className="theme-modal-scope theme-panel theme-border w-[1100px] h-[720px] max-w-[calc(100vw-20px)] max-h-[calc(100vh-20px)] rounded-2xl border shadow-2xl overflow-hidden flex flex-col"
+      backdropClassName="bg-black/65 backdrop-blur-sm"
     >
-      <div
-        className={`theme-modal-scope theme-panel theme-border w-[1100px] h-[720px] max-w-[calc(100vw-20px)] max-h-[calc(100vh-20px)] rounded-2xl border shadow-2xl overflow-hidden flex flex-col ${
-          closing ? "animate-scale-out" : "animate-scale-in"
-        }`}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="px-5 py-3 border-b theme-border flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-[15px] font-semibold text-zinc-100">{t("Scripts")}</div>
-          </div>
-          <div className="flex items-center gap-2">
+      <div className="px-5 py-3 border-b theme-border flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <ModalTitle className="text-[15px] font-semibold text-zinc-100">{t("Scripts")}</ModalTitle>
+        </div>
+        <div className="flex items-center gap-2">
+          <button aria-label={t("Close")}
+            onClick={onClose}
+            className="p-1 rounded-md text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 transition-colors"
+          >
+            <X size={16} strokeWidth={2} />
+          </button>
+        </div>
+      </div>
+
+      <div className="flex-1 min-h-0 flex">
+        <aside className="w-[320px] border-r theme-border flex flex-col min-h-0">
+          <div className="p-3 border-b theme-border flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search
+                size={13}
+                strokeWidth={1.9}
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-600"
+              />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-zinc-800/50 border border-zinc-700/60 text-[12px] text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-500"
+                placeholder={t("Search scripts")}
+              />
+            </div>
             <button
-              onClick={handleClose}
-              className="p-1 rounded-md text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 transition-colors"
+              onClick={() => setRunningOnly((prev) => !prev)}
+              className={`px-2 py-1.5 rounded-lg border text-[11px] transition-colors ${
+                runningOnly
+                  ? "bg-[var(--textboxes-bg)] border-[var(--accent-color)] text-[var(--textboxes-fg)]"
+                  : "bg-zinc-800/40 border-zinc-700/60 text-zinc-400"
+              }`}
             >
-              <X size={16} strokeWidth={2} />
+              {t("Running")}
             </button>
           </div>
-        </div>
 
-        <div className="flex-1 min-h-0 flex">
-          <aside className="w-[320px] border-r theme-border flex flex-col min-h-0">
-            <div className="p-3 border-b theme-border flex items-center gap-2">
-              <div className="relative flex-1">
-                <Search
-                  size={13}
-                  strokeWidth={1.9}
-                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-600"
-                />
-                <input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-zinc-800/50 border border-zinc-700/60 text-[12px] text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-500"
-                  placeholder={t("Search scripts")}
-                />
-              </div>
-              <button
-                onClick={() => setRunningOnly((prev) => !prev)}
-                className={`px-2 py-1.5 rounded-lg border text-[11px] transition-colors ${
-                  runningOnly
+          <div className="px-3 py-2 border-b theme-border flex items-center gap-1.5">
+            <DropdownMenu
+              triggerClassName={({ open: menuOpen }) =>
+                `group px-2.5 py-1 rounded-md border text-[11px] transition-all duration-200 ${
+                  menuOpen
                     ? "bg-[var(--textboxes-bg)] border-[var(--accent-color)] text-[var(--textboxes-fg)]"
-                    : "bg-zinc-800/40 border-zinc-700/60 text-zinc-400"
-                }`}
+                    : "bg-zinc-800/40 border-zinc-700/60 text-zinc-300 hover:bg-zinc-700/50 hover:-translate-y-[1px]"
+                }`
+              }
+              trigger={
+                <span className="inline-flex items-center gap-1.5">
+                  <Plus size={11} strokeWidth={2} />
+                  {t("New")}
+                  <ChevronDown
+                    size={11}
+                    strokeWidth={2}
+                    className="transition-transform duration-200 group-data-open:rotate-180"
+                  />
+                </span>
+              }
+              align="start"
+              panelClassName="theme-modal-scope theme-panel theme-border rounded-xl border border-zinc-700/60 bg-zinc-900/96 shadow-2xl overflow-hidden outline-none"
+              className="w-[230px]"
+            >
+              <MenuEntry
+                onSelect={() => void handleCreate("blank")}
+                className="w-full text-left px-3 py-2 text-[12px] text-zinc-200 transition-all duration-200"
+                highlightClassName="bg-[var(--row-hover)] !text-[var(--panel-fg)]"
               >
-                {t("Running")}
-              </button>
-            </div>
+                <span className="inline-flex items-center gap-2">
+                  <Plus size={12} strokeWidth={2} className="text-sky-300" />
+                  {t("New Script")}
+                </span>
+              </MenuEntry>
 
-            <div className="px-3 py-2 border-b theme-border flex items-center gap-1.5">
-              <div ref={newMenuRef} className="relative">
+              <MenuDivider className="mx-2 my-1 border-t border-zinc-700/70" />
+
+              <MenuEntry
+                onSelect={() => void handleCreate("monitor")}
+                className="w-full text-left px-3 py-2 text-[12px] text-zinc-300 transition-all duration-200"
+                highlightClassName="bg-[var(--row-hover)] !text-[var(--panel-fg)]"
+              >
+                {t("Window Monitor Template")}
+              </MenuEntry>
+
+              <MenuEntry
+                onSelect={() => void handleCreate("discord")}
+                className="w-full text-left px-3 py-2 text-[12px] text-zinc-300 transition-all duration-200"
+                highlightClassName="bg-[var(--row-hover)] !text-[var(--panel-fg)]"
+              >
+                {t("Discord Bridge Template")}
+              </MenuEntry>
+
+              <MenuEntry
+                onSelect={() => void handleCreate("hub")}
+                className="w-full text-left px-3 py-2 text-[12px] text-zinc-300 transition-all duration-200"
+                highlightClassName="bg-[var(--row-hover)] !text-[var(--panel-fg)]"
+              >
+                {t("Hub Link Template")}
+              </MenuEntry>
+            </DropdownMenu>
+
+            <button
+              onClick={() => importRef.current?.click()}
+              className="px-2 py-1 rounded-md bg-zinc-800/40 border border-zinc-700/60 text-[11px] text-zinc-300 hover:bg-zinc-700/50 hover:-translate-y-[1px] transition-all duration-200"
+            >
+              <span className="inline-flex items-center gap-1">
+                <Upload size={11} strokeWidth={2} />
+                {t("Import")}
+              </span>
+            </button>
+            <input
+              ref={importRef}
+              type="file"
+              accept=".js,.txt,.ram-script"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (!file) return;
+                void handleImportScript(file);
+              }}
+            />
+            <span className="ml-auto text-[11px] text-zinc-600">
+              {filteredScripts.length} {t("items")}
+            </span>
+          </div>
+
+          <div className="flex-1 min-h-0 overflow-y-auto">
+            {filteredScripts.map((script) => {
+              const runtime = runtimeByScript[script.id] || createInitialRuntime();
+              const selected = selectedId === script.id;
+              return (
                 <button
-                  onClick={() => setNewMenuOpen((prev) => !prev)}
-                  className={`px-2.5 py-1 rounded-md border text-[11px] transition-all duration-200 ${
-                    newMenuOpen
-                      ? "bg-[var(--textboxes-bg)] border-[var(--accent-color)] text-[var(--textboxes-fg)]"
-                      : "bg-zinc-800/40 border-zinc-700/60 text-zinc-300 hover:bg-zinc-700/50 hover:-translate-y-[1px]"
+                  key={script.id}
+                  onClick={() => setSelectedId(script.id)}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    setSelectedId(script.id);
+                    setScriptContextMenu({
+                      scriptId: script.id,
+                      x: event.clientX,
+                      y: event.clientY,
+                    });
+                  }}
+                  className={`w-full text-left px-3 py-2.5 border-b border-zinc-800/50 transition-all duration-200 ${
+                    selected ? "bg-zinc-800/70" : "hover:bg-zinc-800/35 hover:translate-x-[1px]"
                   }`}
                 >
-                  <span className="inline-flex items-center gap-1.5">
-                    <Plus size={11} strokeWidth={2} />
-                    {t("New")}
-                    <ChevronDown
-                      size={11}
-                      strokeWidth={2}
-                      className={`transition-transform duration-200 ${newMenuOpen ? "rotate-180" : ""}`}
-                    />
+                  <div className="flex items-center gap-2">
+                    <span className="text-[12px] text-zinc-200 font-medium truncate">{script.name}</span>
+                    {script.trusted ? (
+                      <ShieldCheck size={13} strokeWidth={1.8} className="text-emerald-300 shrink-0" />
+                    ) : (
+                      <ShieldAlert size={13} strokeWidth={1.8} className="text-amber-300 shrink-0" />
+                    )}
+                    <span className="ml-auto">{renderStatusChip(script)}</span>
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-1.5">
+                    <span
+                      className={`px-1.5 py-0.5 rounded border text-[10px] ${
+                        script.enabled
+                          ? "border-emerald-500/25 text-emerald-300 bg-emerald-500/10"
+                          : "border-zinc-700 text-zinc-500"
+                      }`}
+                    >
+                      {script.enabled ? t("enabled") : t("disabled")}
+                    </span>
+                    {runtime.lastError ? (
+                      <span className="px-1.5 py-0.5 rounded border text-[10px] border-red-500/30 bg-red-500/12 text-red-300 truncate">
+                        {t("error")}
+                      </span>
+                    ) : null}
+                  </div>
+                </button>
+              );
+            })}
+            {filteredScripts.length === 0 && (
+              <div className="px-4 py-8 text-center text-[12px] text-zinc-500">
+                {loaded ? t("No scripts found") : t("Loading scripts...")}
+              </div>
+            )}
+          </div>
+        </aside>
+
+        <section className="flex-1 min-w-0 flex flex-col">
+          {!selectedScript || !draft ? (
+            <div className="flex-1 flex items-center justify-center text-zinc-500 text-sm">
+              {t("Select a script or create a new one")}
+            </div>
+          ) : (
+            <>
+              <div className="px-4 py-3 border-b theme-border flex items-center gap-2">
+                <div className="flex-1 min-w-0">
+                  <input
+                    value={draft.name}
+                    onChange={(event) =>
+                      updateDraft((prev) => ({ ...prev, name: event.target.value }))
+                    }
+                    className="w-full bg-transparent text-[15px] font-semibold text-zinc-100 outline-none"
+                  />
+                </div>
+
+                <button
+                  onClick={() => handleToggleEnabled(selectedScript, !selectedScript.enabled)}
+                  className={`px-2.5 py-1.5 rounded-lg border text-[11px] transition-colors ${
+                    selectedScript.enabled
+                      ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
+                      : "border-zinc-700 bg-zinc-800/45 text-zinc-400"
+                  }`}
+                >
+                  {selectedScript.enabled ? t("Enabled") : t("Disabled")}
+                </button>
+
+                <button
+                  onClick={() => {
+                    if (workersRef.current.has(selectedScript.id)) {
+                      stopScript(selectedScript.id, true);
+                    } else {
+                      handleRunScript(selectedScript.id);
+                    }
+                  }}
+                  className={`px-2.5 py-1.5 rounded-lg border text-[11px] transition-colors ${
+                    workersRef.current.has(selectedScript.id)
+                      ? "border-red-500/35 bg-red-500/15 text-red-300"
+                      : "border-[var(--accent-color)] bg-[var(--textboxes-bg)] text-[var(--textboxes-fg)]"
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1">
+                    {workersRef.current.has(selectedScript.id) ? (
+                      <Square size={11} strokeWidth={2} />
+                    ) : (
+                      <Play size={11} strokeWidth={2} />
+                    )}
+                    {workersRef.current.has(selectedScript.id) ? t("Stop") : t("Run")}
                   </span>
                 </button>
 
-                {newMenuOpen && (
-                  <div className="theme-modal-scope theme-panel theme-border absolute left-0 top-full mt-1.5 w-[230px] rounded-xl border border-zinc-700/60 bg-zinc-900/96 shadow-2xl overflow-hidden origin-top-left animate-scale-in">
-                    <button
-                      onClick={() => {
-                        setNewMenuOpen(false);
-                        void handleCreate("blank");
-                      }}
-                      className="w-full text-left px-3 py-2 text-[12px] text-zinc-200 hover:bg-zinc-800/75 transition-all duration-200"
+                <button
+                  onClick={() => handleRestartScript(selectedScript.id)}
+                  className="px-2.5 py-1.5 rounded-lg border border-zinc-700 bg-zinc-800/45 text-[11px] text-zinc-300 hover:bg-zinc-700 transition-colors"
+                >
+                  <span className="inline-flex items-center gap-1">
+                    <RotateCcw size={11} strokeWidth={2} />
+                    {t("Restart")}
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    void handleExportScript(selectedScript);
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg border border-zinc-700 bg-zinc-800/45 text-[11px] text-zinc-300 hover:bg-zinc-700 transition-colors"
+                >
+                  <span className="inline-flex items-center gap-1">
+                    <Download size={11} strokeWidth={2} />
+                    {t("Export")}
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    void handleDeleteScript(selectedScript.id);
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg border border-red-500/35 bg-red-500/12 text-[11px] text-red-300 hover:bg-red-500/20 transition-colors"
+                >
+                  <span className="inline-flex items-center gap-1">
+                    <Trash2 size={11} strokeWidth={2} />
+                    {t("Delete")}
+                  </span>
+                </button>
+              </div>
+
+              <div className="px-4 py-2 border-b theme-border flex items-center gap-2">
+                {([
+                  ["editor", t("Editor")],
+                  ["ui", t("UI")],
+                  ["logs", t("Logs")],
+                  ["api", t("API")],
+                ] as Array<[ScriptTabId, string]>).map(([id, label]) => (
+                  <button
+                    key={id}
+                    onClick={() => setTab(id)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] border transition-colors ${
+                      tab === id
+                        ? "border-[var(--accent-color)] bg-[var(--textboxes-bg)] text-[var(--textboxes-fg)]"
+                        : "border-zinc-700/70 bg-zinc-800/40 text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+
+                <div className="ml-auto flex items-center gap-2">
+                  <button
+                    onClick={() => {
+                      void handleTrustToggle(selectedScript, !selectedScript.trusted);
+                    }}
+                    className={`px-2 py-1 rounded-md text-[10px] border transition-colors ${
+                      selectedScript.trusted
+                        ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
+                        : "border-amber-500/35 bg-amber-500/12 text-amber-300"
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      {selectedScript.trusted ? (
+                        <ShieldCheck size={11} strokeWidth={2} />
+                      ) : (
+                        <ShieldAlert size={11} strokeWidth={2} />
+                      )}
+                      {selectedScript.trusted ? t("Trusted") : t("Untrusted")}
+                    </span>
+                  </button>
+
+                  <button
+                    onClick={() => setShowUnsafe((prev) => !prev)}
+                    className="px-2 py-1 rounded-md border border-zinc-700 bg-zinc-800/45 text-[10px] text-zinc-400 hover:text-zinc-200 transition-colors"
+                  >
+                    {showUnsafe ? t("Hide Unsafe Details") : t("Show Unsafe Details")}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto p-4">
+                {tab === "editor" && (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-3">
+                      <PermissionRow
+                        label={t("Invoke Rust Commands")}
+                        enabled={draft.permissions.allowInvoke}
+                        onChange={(value) => {
+                          updateDraft((prev) => ({
+                            ...prev,
+                            permissions: { ...prev.permissions, allowInvoke: value },
+                          }));
+                        }}
+                      />
+                      <PermissionRow
+                        label={t("HTTP Requests")}
+                        enabled={draft.permissions.allowHttp}
+                        onChange={(value) => {
+                          updateDraft((prev) => ({
+                            ...prev,
+                            permissions: { ...prev.permissions, allowHttp: value },
+                          }));
+                        }}
+                      />
+                      <PermissionRow
+                        label={t("WebSocket Connections")}
+                        enabled={draft.permissions.allowWebSocket}
+                        onChange={(value) => {
+                          updateDraft((prev) => ({
+                            ...prev,
+                            permissions: { ...prev.permissions, allowWebSocket: value },
+                          }));
+                        }}
+                      />
+                      <PermissionRow
+                        label={t("Window Snapshot")}
+                        enabled={draft.permissions.allowWindow}
+                        onChange={(value) => {
+                          updateDraft((prev) => ({
+                            ...prev,
+                            permissions: { ...prev.permissions, allowWindow: value },
+                          }));
+                        }}
+                      />
+                      <PermissionRow
+                        label={t("Modal Access")}
+                        enabled={draft.permissions.allowModal}
+                        onChange={(value) => {
+                          updateDraft((prev) => ({
+                            ...prev,
+                            permissions: { ...prev.permissions, allowModal: value },
+                          }));
+                        }}
+                      />
+                      <PermissionRow
+                        label={t("Script Settings")}
+                        enabled={draft.permissions.allowSettings}
+                        onChange={(value) => {
+                          updateDraft((prev) => ({
+                            ...prev,
+                            permissions: { ...prev.permissions, allowSettings: value },
+                          }));
+                        }}
+                      />
+                      <PermissionRow
+                        label={t("Custom UI")}
+                        enabled={draft.permissions.allowUi}
+                        onChange={(value) => {
+                          updateDraft((prev) => ({
+                            ...prev,
+                            permissions: { ...prev.permissions, allowUi: value },
+                          }));
+                        }}
+                      />
+                    </div>
+
+                    <div
+                      className={`overflow-hidden transition-[max-height,opacity,transform] duration-300 ease-out ${
+                        showUnsafe
+                          ? "max-h-[260px] opacity-100 translate-y-0"
+                          : "max-h-0 opacity-0 -translate-y-1 pointer-events-none"
+                      }`}
                     >
-                      <span className="inline-flex items-center gap-2">
-                        <Plus size={12} strokeWidth={2} className="text-sky-300" />
-                        {t("New Script")}
+                      <div className="rounded-lg border border-zinc-700/70 bg-zinc-900/45 px-3 py-2 text-[11px] space-y-1.5">
+                        <div className="text-zinc-300 font-medium tracking-wide">{t("Unsafe capability details")}</div>
+                        <div className="text-zinc-500">{t("Effective access is trust mode + permission toggle.")}</div>
+                        <div className="text-zinc-500">
+                          {t("Sandbox mode blocks direct global fetch/WebSocket/importScripts and constructor-chain escapes for untrusted scripts.")}
+                        </div>
+                        <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-zinc-400">
+                          <div>{t("Invoke commands")}</div>
+                          <div className={`${draft.trusted && draft.permissions.allowInvoke ? "text-emerald-300" : "text-amber-300"} transition-colors duration-200`}>
+                            {draft.permissions.allowInvoke ? (draft.trusted ? t("Allowed") : t("Blocked (untrusted)")) : t("Disabled")}
+                          </div>
+                          <div>{t("HTTP requests")}</div>
+                          <div className={`${draft.trusted && draft.permissions.allowHttp ? "text-emerald-300" : "text-amber-300"} transition-colors duration-200`}>
+                            {draft.permissions.allowHttp ? (draft.trusted ? t("Allowed") : t("Blocked (untrusted)")) : t("Disabled")}
+                          </div>
+                          <div>{t("WebSocket")}</div>
+                          <div className={`${draft.trusted && draft.permissions.allowWebSocket ? "text-emerald-300" : "text-amber-300"} transition-colors duration-200`}>
+                            {draft.permissions.allowWebSocket ? (draft.trusted ? t("Allowed") : t("Blocked (untrusted)")) : t("Disabled")}
+                          </div>
+                          <div>{t("Settings write")}</div>
+                          <div className={`${draft.trusted && draft.permissions.allowSettings ? "text-emerald-300" : "text-amber-300"} transition-colors duration-200`}>
+                            {draft.permissions.allowSettings ? (draft.trusted ? t("Allowed") : t("Blocked (untrusted)")) : t("Disabled")}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <label className="flex items-center gap-2 text-[12px] text-zinc-300">
+                      <Checkbox
+                        checked={draft.autoStart}
+                        onChange={(autoStart) => updateDraft((prev) => ({ ...prev, autoStart }))}
+                      />
+                      {t("Auto start when app launches")}
+                    </label>
+
+                    <textarea
+                      value={draft.source}
+                      onChange={(event) =>
+                        updateDraft((prev) => ({ ...prev, source: event.target.value }))
+                      }
+                      className="w-full h-[360px] resize-none rounded-xl bg-zinc-900 border border-zinc-700/60 text-[12px] text-zinc-200 font-mono leading-relaxed p-3 focus:outline-none focus:border-zinc-500"
+                      spellCheck={false}
+                    />
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] text-zinc-500">
+                        {draftDirty
+                          ? t("Unsaved changes")
+                          : t("Saved at {{time}}", {
+                              time: new Date(draft.updatedAtMs).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                                second: "2-digit",
+                                hour12: false,
+                              }),
+                            })}
                       </span>
-                    </button>
+                      <button
+                        onClick={() => {
+                          void handleSaveDraft();
+                        }}
+                        disabled={!draftDirty || busyId === draft.id}
+                        className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:bg-zinc-700 disabled:text-zinc-500 text-[12px] font-medium text-white transition-colors"
+                      >
+                        {busyId === draft.id ? t("Saving...") : t("Save Script")}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
-                    <div className="mx-2 my-1 border-t border-zinc-700/70" />
-
-                    <button
-                      onClick={() => {
-                        setNewMenuOpen(false);
-                        void handleCreate("monitor");
+                {tab === "ui" && (
+                  <div className="space-y-3">
+                    <div className="text-[12px] text-zinc-500">
+                      {t("UI defined by script via ram.ui.set(...) appears here.")}
+                    </div>
+                    <ScriptUiRenderer
+                      scriptId={selectedScript.id}
+                      elements={selectedUi}
+                      onEvent={handleUiEvent}
+                      onStateChange={(nextElements) => {
+                        updateRuntime(selectedScript.id, { uiElements: nextElements });
                       }}
-                      className="w-full text-left px-3 py-2 text-[12px] text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800/70 transition-all duration-200"
-                    >
-                      {t("Window Monitor Template")}
-                    </button>
+                    />
+                  </div>
+                )}
 
-                    <button
-                      onClick={() => {
-                        setNewMenuOpen(false);
-                        void handleCreate("discord");
-                      }}
-                      className="w-full text-left px-3 py-2 text-[12px] text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800/70 transition-all duration-200"
-                    >
-                      {t("Discord Bridge Template")}
-                    </button>
+                {tab === "logs" && (
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1">
+                        <Search
+                          size={13}
+                          strokeWidth={1.9}
+                          className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-600"
+                        />
+                        <input
+                          value={logQuery}
+                          onChange={(event) => setLogQuery(event.target.value)}
+                          className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-zinc-800/50 border border-zinc-700/60 text-[12px] text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-500"
+                          placeholder={t("Search logs")}
+                        />
+                      </div>
+                      <Select
+                        value={logLevel}
+                        onChange={(value) => setLogLevel(value as ScriptLogLevel | "all")}
+                        options={[
+                          { value: "all", label: "All" },
+                          { value: "debug", label: "Debug" },
+                          { value: "info", label: "Info" },
+                          { value: "warn", label: "Warn" },
+                          { value: "error", label: "Error" },
+                        ]}
+                        className="w-[130px]"
+                      />
+                      <button
+                        onClick={() => {
+                          setLogsByScript((prev) => ({ ...prev, [selectedScript.id]: [] }));
+                          setStickLogsToBottom(true);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg border border-zinc-700 bg-zinc-800/45 text-[12px] text-zinc-300 hover:bg-zinc-700 transition-colors"
+                      >
+                        {t("Clear")}
+                      </button>
+                    </div>
 
-                    <button
-                      onClick={() => {
-                        setNewMenuOpen(false);
-                        void handleCreate("hub");
-                      }}
-                      className="w-full text-left px-3 py-2 text-[12px] text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800/70 transition-all duration-200"
-                    >
-                      {t("Hub Link Template")}
-                    </button>
+                    <div className="relative">
+                      <div
+                        ref={logsContainerRef}
+                        onScroll={handleLogsScroll}
+                        className="rounded-xl border border-zinc-800 bg-zinc-950/40 h-[430px] overflow-y-auto p-2.5 space-y-1"
+                      >
+                        {visibleLogs.length === 0 && (
+                          <div className="text-[12px] text-zinc-600 p-2">{t("No logs")}</div>
+                        )}
+                        {visibleLogs.map((entry) => (
+                          <div
+                            key={entry.id}
+                            className={`text-[11px] font-mono px-2 py-1 rounded border ${
+                              entry.level === "error"
+                                ? "border-red-500/25 bg-red-500/10 text-red-200"
+                                : entry.level === "warn"
+                                  ? "border-amber-500/25 bg-amber-500/10 text-amber-200"
+                                  : entry.level === "debug"
+                                    ? "border-zinc-700/50 bg-zinc-800/30 text-zinc-400"
+                                    : "border-zinc-700/50 bg-zinc-800/35 text-zinc-300"
+                            }`}
+                          >
+                            <span className="text-zinc-500 mr-2">
+                              {new Date(entry.at).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                                second: "2-digit",
+                                hour12: false,
+                              })}
+                            </span>
+                            <span className="mr-2">[{entry.level.toUpperCase()}]</span>
+                            <span className="mr-2">[{entry.source}]</span>
+                            <span className="break-all">{entry.message}</span>
+                          </div>
+                        ))}
+                      </div>
+
+                      {!stickLogsToBottom && visibleLogs.length > 0 && (
+                        <button
+                          onClick={() => {
+                            setStickLogsToBottom(true);
+                            scrollLogsToBottom("smooth");
+                          }}
+                          className="absolute right-3 bottom-3 px-2.5 py-1 rounded-md border border-[var(--accent-color)] bg-[var(--textboxes-bg)] text-[11px] text-[var(--textboxes-fg)] hover:brightness-110 transition-all duration-200"
+                        >
+                          {t("Jump to latest")}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {tab === "api" && (
+                  <div className="space-y-3">
+                    <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3 text-[12px] text-zinc-300">
+                      <div className="font-medium text-zinc-200 mb-1">{t("Host API")}</div>
+                      <div className="text-zinc-400 leading-relaxed">
+                        {t("Use ram.invoke(command, args), ram.http.request(...), ram.ws.connect/send/on(...), ram.window.snapshot(), ram.settings.get/set(), ram.modal.confirm(), ram.ui.set().")}
+                      </div>
+                      <div className="mt-2 flex items-center gap-2">
+                        <button
+                          onClick={() => {
+                            void handleCopyApiSnippet();
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg border border-zinc-700 bg-zinc-800/45 text-[11px] text-zinc-300 hover:bg-zinc-700 transition-colors"
+                        >
+                          <span className="inline-flex items-center gap-1">
+                            <Copy size={11} strokeWidth={2} />
+                            {t("Copy snippet")}
+                          </span>
+                        </button>
+                        <span className="text-[11px] text-zinc-500">
+                          {selectedScript.trusted
+                            ? t("Trusted mode is enabled")
+                            : t("Trusted mode is disabled")}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1">
+                        <Search
+                          size={13}
+                          strokeWidth={1.9}
+                          className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-600"
+                        />
+                        <input
+                          value={apiSearch}
+                          onChange={(event) => setApiSearch(event.target.value)}
+                          className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-zinc-800/50 border border-zinc-700/60 text-[12px] text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-500"
+                          placeholder={t("Search common command names")}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-zinc-800 bg-zinc-950/35 p-2 h-[420px] overflow-y-auto grid grid-cols-2 gap-1">
+                      {commandList.map((command) => (
+                        <button
+                          key={command}
+                          onClick={async () => {
+                            await navigator.clipboard.writeText(command);
+                            store.addToast(t("Copied {{name}}", { name: command }));
+                          }}
+                          className="text-left px-2.5 py-1.5 rounded-md border border-zinc-700/50 bg-zinc-800/30 text-[11px] text-zinc-300 hover:bg-zinc-700/50 transition-colors font-mono"
+                        >
+                          {command}
+                        </button>
+                      ))}
+                      {commandList.length === 0 && (
+                        <div className="text-[12px] text-zinc-600 px-2 py-2">{t("No matches")}</div>
+                      )}
+                    </div>
+
+                    <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-3 text-[11px] text-zinc-500 leading-relaxed">
+                      <div className="mb-1 text-zinc-300 font-medium">{t("WebSocket helper")}</div>
+                      <div>{t("Connect with ram.ws.connect({ url, protocols?, allowPrivateNetwork? }).")}</div>
+                      <div>{t("Subscribe with ram.ws.on((evt) => ...).")}</div>
+                      <div>{t("Events: open, message, error, close.")}</div>
+                      <div>{t("Send data with ram.ws.send(connectionId, payload).")}</div>
+                      <div>{t("Close one or all connections with ram.ws.close(...).")}</div>
+                    </div>
+
+                    <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-3 text-[11px] text-zinc-500 leading-relaxed">
+                      <div className="mb-1 text-zinc-300 font-medium">{t("Trust Mode")}</div>
+                      <div>
+                        {t("Untrusted scripts keep read-only behavior. Trusted scripts can invoke commands, use HTTP/WebSocket, and write script-scoped settings.")}
+                      </div>
+                      <div>
+                        {t("HTTP requests block localhost/private-network targets by default. Use allowPrivateNetwork: true in ram.http.request(...) only when intentionally needed.")}
+                      </div>
+                      <div>
+                        {t("WebSocket connections also block localhost/private-network targets by default unless allowPrivateNetwork: true is set in ram.ws.connect(...).")}
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>
 
-              <button
-                onClick={() => importRef.current?.click()}
-                className="px-2 py-1 rounded-md bg-zinc-800/40 border border-zinc-700/60 text-[11px] text-zinc-300 hover:bg-zinc-700/50 hover:-translate-y-[1px] transition-all duration-200"
-              >
-                <span className="inline-flex items-center gap-1">
-                  <Upload size={11} strokeWidth={2} />
-                  {t("Import")}
-                </span>
-              </button>
-              <input
-                ref={importRef}
-                type="file"
-                accept=".js,.txt,.ram-script"
-                className="hidden"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  if (!file) return;
-                  void handleImportScript(file);
-                }}
-              />
-              <span className="ml-auto text-[11px] text-zinc-600">
-                {filteredScripts.length} {t("items")}
-              </span>
-            </div>
-
-            <div className="flex-1 min-h-0 overflow-y-auto">
-              {filteredScripts.map((script) => {
-                const runtime = runtimeByScript[script.id] || createInitialRuntime();
-                const selected = selectedId === script.id;
-                return (
+              <div className="px-4 py-2 border-t theme-border flex items-center justify-between gap-3 text-[11px]">
+                <div className="text-zinc-500 flex items-center gap-2">
+                  {(selectedRuntime?.status || "idle") === "running" ? (
+                    <>
+                      <CheckCircle2 size={13} strokeWidth={2} className="text-emerald-300" />
+                      <span>{t("Script running")}</span>
+                    </>
+                  ) : selectedRuntime?.status === "error" ? (
+                    <>
+                      <AlertCircle size={13} strokeWidth={2} className="text-red-300" />
+                      <span className="text-red-300">{selectedRuntime.lastError || t("Script error")}</span>
+                    </>
+                  ) : (
+                    <span>{t("Script idle")}</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
                   <button
-                    key={script.id}
-                    onClick={() => setSelectedId(script.id)}
-                    onContextMenu={(event) => {
-                      event.preventDefault();
-                      setSelectedId(script.id);
-                      setScriptContextPos(null);
-                      setScriptContextMenu({
-                        scriptId: script.id,
-                        x: event.clientX,
-                        y: event.clientY,
+                    onClick={() => {
+                      if (!draft) return;
+                      if (!selectedScript) return;
+                      if (!draftDirty) {
+                        void handleRunScript(selectedScript.id);
+                        return;
+                      }
+                      void handleSaveDraft().then(() => {
+                        handleRunScript(selectedScript.id);
                       });
                     }}
-                    className={`w-full text-left px-3 py-2.5 border-b border-zinc-800/50 transition-all duration-200 ${
-                      selected ? "bg-zinc-800/70" : "hover:bg-zinc-800/35 hover:translate-x-[1px]"
-                    }`}
+                    className="px-3 py-1.5 rounded-lg border border-[var(--accent-color)] bg-[var(--textboxes-bg)] text-[12px] text-[var(--textboxes-fg)] hover:brightness-110 transition-colors"
                   >
-                    <div className="flex items-center gap-2">
-                      <span className="text-[12px] text-zinc-200 font-medium truncate">{script.name}</span>
-                      {script.trusted ? (
-                        <ShieldCheck size={13} strokeWidth={1.8} className="text-emerald-300 shrink-0" />
-                      ) : (
-                        <ShieldAlert size={13} strokeWidth={1.8} className="text-amber-300 shrink-0" />
-                      )}
-                      <span className="ml-auto">{renderStatusChip(script)}</span>
-                    </div>
-                    <div className="mt-1.5 flex items-center gap-1.5">
-                      <span
-                        className={`px-1.5 py-0.5 rounded border text-[10px] ${
-                          script.enabled
-                            ? "border-emerald-500/25 text-emerald-300 bg-emerald-500/10"
-                            : "border-zinc-700 text-zinc-500"
-                        }`}
-                      >
-                        {script.enabled ? t("enabled") : t("disabled")}
-                      </span>
-                      {runtime.lastError ? (
-                        <span className="px-1.5 py-0.5 rounded border text-[10px] border-red-500/30 bg-red-500/12 text-red-300 truncate">
-                          {t("error")}
-                        </span>
-                      ) : null}
-                    </div>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Play size={11} strokeWidth={2} />
+                      {t("Run latest")}
+                    </span>
                   </button>
-                );
-              })}
-              {filteredScripts.length === 0 && (
-                <div className="px-4 py-8 text-center text-[12px] text-zinc-500">
-                  {loaded ? t("No scripts found") : t("Loading scripts...")}
+                  <button
+                    onClick={onClose}
+                    className="px-3 py-1.5 rounded-lg border border-zinc-700 bg-zinc-800/45 text-[12px] text-zinc-300 hover:bg-zinc-700 transition-colors"
+                  >
+                    {t("Close")}
+                  </button>
                 </div>
-              )}
-            </div>
-          </aside>
-
-          <section className="flex-1 min-w-0 flex flex-col">
-            {!selectedScript || !draft ? (
-              <div className="flex-1 flex items-center justify-center text-zinc-500 text-sm">
-                {t("Select a script or create a new one")}
               </div>
-            ) : (
-              <>
-                <div className="px-4 py-3 border-b theme-border flex items-center gap-2">
-                  <div className="flex-1 min-w-0">
-                    <input
-                      value={draft.name}
-                      onChange={(event) =>
-                        updateDraft((prev) => ({ ...prev, name: event.target.value }))
-                      }
-                      className="w-full bg-transparent text-[15px] font-semibold text-zinc-100 outline-none"
-                    />
-                  </div>
-
-                  <button
-                    onClick={() => handleToggleEnabled(selectedScript, !selectedScript.enabled)}
-                    className={`px-2.5 py-1.5 rounded-lg border text-[11px] transition-colors ${
-                      selectedScript.enabled
-                        ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
-                        : "border-zinc-700 bg-zinc-800/45 text-zinc-400"
-                    }`}
-                  >
-                    {selectedScript.enabled ? t("Enabled") : t("Disabled")}
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      if (workersRef.current.has(selectedScript.id)) {
-                        stopScript(selectedScript.id, true);
-                      } else {
-                        handleRunScript(selectedScript.id);
-                      }
-                    }}
-                    className={`px-2.5 py-1.5 rounded-lg border text-[11px] transition-colors ${
-                      workersRef.current.has(selectedScript.id)
-                        ? "border-red-500/35 bg-red-500/15 text-red-300"
-                        : "border-[var(--accent-color)] bg-[var(--textboxes-bg)] text-[var(--textboxes-fg)]"
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      {workersRef.current.has(selectedScript.id) ? (
-                        <Square size={11} strokeWidth={2} />
-                      ) : (
-                        <Play size={11} strokeWidth={2} />
-                      )}
-                      {workersRef.current.has(selectedScript.id) ? t("Stop") : t("Run")}
-                    </span>
-                  </button>
-
-                  <button
-                    onClick={() => handleRestartScript(selectedScript.id)}
-                    className="px-2.5 py-1.5 rounded-lg border border-zinc-700 bg-zinc-800/45 text-[11px] text-zinc-300 hover:bg-zinc-700 transition-colors"
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      <RotateCcw size={11} strokeWidth={2} />
-                      {t("Restart")}
-                    </span>
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      void handleExportScript(selectedScript);
-                    }}
-                    className="px-2.5 py-1.5 rounded-lg border border-zinc-700 bg-zinc-800/45 text-[11px] text-zinc-300 hover:bg-zinc-700 transition-colors"
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      <Download size={11} strokeWidth={2} />
-                      {t("Export")}
-                    </span>
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      void handleDeleteScript(selectedScript.id);
-                    }}
-                    className="px-2.5 py-1.5 rounded-lg border border-red-500/35 bg-red-500/12 text-[11px] text-red-300 hover:bg-red-500/20 transition-colors"
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      <Trash2 size={11} strokeWidth={2} />
-                      {t("Delete")}
-                    </span>
-                  </button>
-                </div>
-
-                <div className="px-4 py-2 border-b theme-border flex items-center gap-2">
-                  {([
-                    ["editor", t("Editor")],
-                    ["ui", t("UI")],
-                    ["logs", t("Logs")],
-                    ["api", t("API")],
-                  ] as Array<[ScriptTabId, string]>).map(([id, label]) => (
-                    <button
-                      key={id}
-                      onClick={() => setTab(id)}
-                      className={`px-2.5 py-1 rounded-md text-[11px] border transition-colors ${
-                        tab === id
-                          ? "border-[var(--accent-color)] bg-[var(--textboxes-bg)] text-[var(--textboxes-fg)]"
-                          : "border-zinc-700/70 bg-zinc-800/40 text-zinc-400 hover:text-zinc-200"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-
-                  <div className="ml-auto flex items-center gap-2">
-                    <button
-                      onClick={() => {
-                        void handleTrustToggle(selectedScript, !selectedScript.trusted);
-                      }}
-                      className={`px-2 py-1 rounded-md text-[10px] border transition-colors ${
-                        selectedScript.trusted
-                          ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
-                          : "border-amber-500/35 bg-amber-500/12 text-amber-300"
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-1">
-                        {selectedScript.trusted ? (
-                          <ShieldCheck size={11} strokeWidth={2} />
-                        ) : (
-                          <ShieldAlert size={11} strokeWidth={2} />
-                        )}
-                        {selectedScript.trusted ? t("Trusted") : t("Untrusted")}
-                      </span>
-                    </button>
-
-                    <button
-                      onClick={() => setShowUnsafe((prev) => !prev)}
-                      className="px-2 py-1 rounded-md border border-zinc-700 bg-zinc-800/45 text-[10px] text-zinc-400 hover:text-zinc-200 transition-colors"
-                    >
-                      {showUnsafe ? t("Hide Unsafe Details") : t("Show Unsafe Details")}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex-1 min-h-0 overflow-y-auto p-4">
-                  {tab === "editor" && (
-                    <div className="space-y-3">
-                      <div className="grid grid-cols-2 gap-3">
-                        <PermissionRow
-                          label={t("Invoke Rust Commands")}
-                          enabled={draft.permissions.allowInvoke}
-                          onChange={(value) => {
-                            updateDraft((prev) => ({
-                              ...prev,
-                              permissions: { ...prev.permissions, allowInvoke: value },
-                            }));
-                          }}
-                        />
-                        <PermissionRow
-                          label={t("HTTP Requests")}
-                          enabled={draft.permissions.allowHttp}
-                          onChange={(value) => {
-                            updateDraft((prev) => ({
-                              ...prev,
-                              permissions: { ...prev.permissions, allowHttp: value },
-                            }));
-                          }}
-                        />
-                        <PermissionRow
-                          label={t("WebSocket Connections")}
-                          enabled={draft.permissions.allowWebSocket}
-                          onChange={(value) => {
-                            updateDraft((prev) => ({
-                              ...prev,
-                              permissions: { ...prev.permissions, allowWebSocket: value },
-                            }));
-                          }}
-                        />
-                        <PermissionRow
-                          label={t("Window Snapshot")}
-                          enabled={draft.permissions.allowWindow}
-                          onChange={(value) => {
-                            updateDraft((prev) => ({
-                              ...prev,
-                              permissions: { ...prev.permissions, allowWindow: value },
-                            }));
-                          }}
-                        />
-                        <PermissionRow
-                          label={t("Modal Access")}
-                          enabled={draft.permissions.allowModal}
-                          onChange={(value) => {
-                            updateDraft((prev) => ({
-                              ...prev,
-                              permissions: { ...prev.permissions, allowModal: value },
-                            }));
-                          }}
-                        />
-                        <PermissionRow
-                          label={t("Script Settings")}
-                          enabled={draft.permissions.allowSettings}
-                          onChange={(value) => {
-                            updateDraft((prev) => ({
-                              ...prev,
-                              permissions: { ...prev.permissions, allowSettings: value },
-                            }));
-                          }}
-                        />
-                        <PermissionRow
-                          label={t("Custom UI")}
-                          enabled={draft.permissions.allowUi}
-                          onChange={(value) => {
-                            updateDraft((prev) => ({
-                              ...prev,
-                              permissions: { ...prev.permissions, allowUi: value },
-                            }));
-                          }}
-                        />
-                      </div>
-
-                      <div
-                        className={`overflow-hidden transition-[max-height,opacity,transform] duration-300 ease-out ${
-                          showUnsafe
-                            ? "max-h-[260px] opacity-100 translate-y-0"
-                            : "max-h-0 opacity-0 -translate-y-1 pointer-events-none"
-                        }`}
-                      >
-                        <div className="rounded-lg border border-zinc-700/70 bg-zinc-900/45 px-3 py-2 text-[11px] space-y-1.5">
-                          <div className="text-zinc-300 font-medium tracking-wide">{t("Unsafe capability details")}</div>
-                          <div className="text-zinc-500">{t("Effective access is trust mode + permission toggle.")}</div>
-                          <div className="text-zinc-500">
-                            {t("Sandbox mode blocks direct global fetch/WebSocket/importScripts and constructor-chain escapes for untrusted scripts.")}
-                          </div>
-                          <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-zinc-400">
-                            <div>{t("Invoke commands")}</div>
-                            <div className={`${draft.trusted && draft.permissions.allowInvoke ? "text-emerald-300" : "text-amber-300"} transition-colors duration-200`}>
-                              {draft.permissions.allowInvoke ? (draft.trusted ? t("Allowed") : t("Blocked (untrusted)")) : t("Disabled")}
-                            </div>
-                            <div>{t("HTTP requests")}</div>
-                            <div className={`${draft.trusted && draft.permissions.allowHttp ? "text-emerald-300" : "text-amber-300"} transition-colors duration-200`}>
-                              {draft.permissions.allowHttp ? (draft.trusted ? t("Allowed") : t("Blocked (untrusted)")) : t("Disabled")}
-                            </div>
-                            <div>{t("WebSocket")}</div>
-                            <div className={`${draft.trusted && draft.permissions.allowWebSocket ? "text-emerald-300" : "text-amber-300"} transition-colors duration-200`}>
-                              {draft.permissions.allowWebSocket ? (draft.trusted ? t("Allowed") : t("Blocked (untrusted)")) : t("Disabled")}
-                            </div>
-                            <div>{t("Settings write")}</div>
-                            <div className={`${draft.trusted && draft.permissions.allowSettings ? "text-emerald-300" : "text-amber-300"} transition-colors duration-200`}>
-                              {draft.permissions.allowSettings ? (draft.trusted ? t("Allowed") : t("Blocked (untrusted)")) : t("Disabled")}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-
-                      <label className="flex items-center gap-2 text-[12px] text-zinc-300">
-                        <input
-                          type="checkbox"
-                          checked={draft.autoStart}
-                          onChange={(event) =>
-                            updateDraft((prev) => ({ ...prev, autoStart: event.target.checked }))
-                          }
-                          className="h-3.5 w-3.5 accent-sky-500"
-                        />
-                        {t("Auto start when app launches")}
-                      </label>
-
-                      <textarea
-                        value={draft.source}
-                        onChange={(event) =>
-                          updateDraft((prev) => ({ ...prev, source: event.target.value }))
-                        }
-                        className="w-full h-[360px] resize-none rounded-xl bg-zinc-900 border border-zinc-700/60 text-[12px] text-zinc-200 font-mono leading-relaxed p-3 focus:outline-none focus:border-zinc-500"
-                        spellCheck={false}
-                      />
-
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] text-zinc-500">
-                          {draftDirty
-                            ? t("Unsaved changes")
-                            : t("Saved at {{time}}", {
-                                time: new Date(draft.updatedAtMs).toLocaleTimeString([], {
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                  second: "2-digit",
-                                  hour12: false,
-                                }),
-                              })}
-                        </span>
-                        <button
-                          onClick={() => {
-                            void handleSaveDraft();
-                          }}
-                          disabled={!draftDirty || busyId === draft.id}
-                          className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:bg-zinc-700 disabled:text-zinc-500 text-[12px] font-medium text-white transition-colors"
-                        >
-                          {busyId === draft.id ? t("Saving...") : t("Save Script")}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {tab === "ui" && (
-                    <div className="space-y-3">
-                      <div className="text-[12px] text-zinc-500">
-                        {t("UI defined by script via ram.ui.set(...) appears here.")}
-                      </div>
-                      <ScriptUiRenderer
-                        scriptId={selectedScript.id}
-                        elements={selectedUi}
-                        onEvent={handleUiEvent}
-                        onStateChange={(nextElements) => {
-                          updateRuntime(selectedScript.id, { uiElements: nextElements });
-                        }}
-                      />
-                    </div>
-                  )}
-
-                  {tab === "logs" && (
-                    <div className="space-y-3">
-                      <div className="flex items-center gap-2">
-                        <div className="relative flex-1">
-                          <Search
-                            size={13}
-                            strokeWidth={1.9}
-                            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-600"
-                          />
-                          <input
-                            value={logQuery}
-                            onChange={(event) => setLogQuery(event.target.value)}
-                            className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-zinc-800/50 border border-zinc-700/60 text-[12px] text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-500"
-                            placeholder={t("Search logs")}
-                          />
-                        </div>
-                        <Select
-                          value={logLevel}
-                          onChange={(value) => setLogLevel(value as ScriptLogLevel | "all")}
-                          options={[
-                            { value: "all", label: "All" },
-                            { value: "debug", label: "Debug" },
-                            { value: "info", label: "Info" },
-                            { value: "warn", label: "Warn" },
-                            { value: "error", label: "Error" },
-                          ]}
-                          className="w-[130px]"
-                        />
-                        <button
-                          onClick={() => {
-                            setLogsByScript((prev) => ({ ...prev, [selectedScript.id]: [] }));
-                            setStickLogsToBottom(true);
-                          }}
-                          className="px-2.5 py-1.5 rounded-lg border border-zinc-700 bg-zinc-800/45 text-[12px] text-zinc-300 hover:bg-zinc-700 transition-colors"
-                        >
-                          {t("Clear")}
-                        </button>
-                      </div>
-
-                      <div className="relative">
-                        <div
-                          ref={logsContainerRef}
-                          onScroll={handleLogsScroll}
-                          className="rounded-xl border border-zinc-800 bg-zinc-950/40 h-[430px] overflow-y-auto p-2.5 space-y-1"
-                        >
-                          {visibleLogs.length === 0 && (
-                            <div className="text-[12px] text-zinc-600 p-2">{t("No logs")}</div>
-                          )}
-                          {visibleLogs.map((entry) => (
-                            <div
-                              key={entry.id}
-                              className={`text-[11px] font-mono px-2 py-1 rounded border ${
-                                entry.level === "error"
-                                  ? "border-red-500/25 bg-red-500/10 text-red-200"
-                                  : entry.level === "warn"
-                                    ? "border-amber-500/25 bg-amber-500/10 text-amber-200"
-                                    : entry.level === "debug"
-                                      ? "border-zinc-700/50 bg-zinc-800/30 text-zinc-400"
-                                      : "border-zinc-700/50 bg-zinc-800/35 text-zinc-300"
-                              }`}
-                            >
-                              <span className="text-zinc-500 mr-2">
-                                {new Date(entry.at).toLocaleTimeString([], {
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                  second: "2-digit",
-                                  hour12: false,
-                                })}
-                              </span>
-                              <span className="mr-2">[{entry.level.toUpperCase()}]</span>
-                              <span className="mr-2">[{entry.source}]</span>
-                              <span className="break-all">{entry.message}</span>
-                            </div>
-                          ))}
-                        </div>
-
-                        {!stickLogsToBottom && visibleLogs.length > 0 && (
-                          <button
-                            onClick={() => {
-                              setStickLogsToBottom(true);
-                              scrollLogsToBottom("smooth");
-                            }}
-                            className="absolute right-3 bottom-3 px-2.5 py-1 rounded-md border border-[var(--accent-color)] bg-[var(--textboxes-bg)] text-[11px] text-[var(--textboxes-fg)] hover:brightness-110 transition-all duration-200"
-                          >
-                            {t("Jump to latest")}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {tab === "api" && (
-                    <div className="space-y-3">
-                      <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3 text-[12px] text-zinc-300">
-                        <div className="font-medium text-zinc-200 mb-1">{t("Host API")}</div>
-                        <div className="text-zinc-400 leading-relaxed">
-                          {t("Use ram.invoke(command, args), ram.http.request(...), ram.ws.connect/send/on(...), ram.window.snapshot(), ram.settings.get/set(), ram.modal.confirm(), ram.ui.set().")}
-                        </div>
-                        <div className="mt-2 flex items-center gap-2">
-                          <button
-                            onClick={() => {
-                              void handleCopyApiSnippet();
-                            }}
-                            className="px-2.5 py-1.5 rounded-lg border border-zinc-700 bg-zinc-800/45 text-[11px] text-zinc-300 hover:bg-zinc-700 transition-colors"
-                          >
-                            <span className="inline-flex items-center gap-1">
-                              <Copy size={11} strokeWidth={2} />
-                              {t("Copy snippet")}
-                            </span>
-                          </button>
-                          <span className="text-[11px] text-zinc-500">
-                            {selectedScript.trusted
-                              ? t("Trusted mode is enabled")
-                              : t("Trusted mode is disabled")}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <div className="relative flex-1">
-                          <Search
-                            size={13}
-                            strokeWidth={1.9}
-                            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-600"
-                          />
-                          <input
-                            value={apiSearch}
-                            onChange={(event) => setApiSearch(event.target.value)}
-                            className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-zinc-800/50 border border-zinc-700/60 text-[12px] text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-500"
-                            placeholder={t("Search common command names")}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="rounded-xl border border-zinc-800 bg-zinc-950/35 p-2 h-[420px] overflow-y-auto grid grid-cols-2 gap-1">
-                        {commandList.map((command) => (
-                          <button
-                            key={command}
-                            onClick={async () => {
-                              await navigator.clipboard.writeText(command);
-                              store.addToast(t("Copied {{name}}", { name: command }));
-                            }}
-                            className="text-left px-2.5 py-1.5 rounded-md border border-zinc-700/50 bg-zinc-800/30 text-[11px] text-zinc-300 hover:bg-zinc-700/50 transition-colors font-mono"
-                          >
-                            {command}
-                          </button>
-                        ))}
-                        {commandList.length === 0 && (
-                          <div className="text-[12px] text-zinc-600 px-2 py-2">{t("No matches")}</div>
-                        )}
-                      </div>
-
-                      <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-3 text-[11px] text-zinc-500 leading-relaxed">
-                        <div className="mb-1 text-zinc-300 font-medium">{t("WebSocket helper")}</div>
-                        <div>{t("Connect with ram.ws.connect({ url, protocols?, allowPrivateNetwork? }).")}</div>
-                        <div>{t("Subscribe with ram.ws.on((evt) => ...).")}</div>
-                        <div>{t("Events: open, message, error, close.")}</div>
-                        <div>{t("Send data with ram.ws.send(connectionId, payload).")}</div>
-                        <div>{t("Close one or all connections with ram.ws.close(...).")}</div>
-                      </div>
-
-                      <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-3 text-[11px] text-zinc-500 leading-relaxed">
-                        <div className="mb-1 text-zinc-300 font-medium">{t("Trust Mode")}</div>
-                        <div>
-                          {t("Untrusted scripts keep read-only behavior. Trusted scripts can invoke commands, use HTTP/WebSocket, and write script-scoped settings.")}
-                        </div>
-                        <div>
-                          {t("HTTP requests block localhost/private-network targets by default. Use allowPrivateNetwork: true in ram.http.request(...) only when intentionally needed.")}
-                        </div>
-                        <div>
-                          {t("WebSocket connections also block localhost/private-network targets by default unless allowPrivateNetwork: true is set in ram.ws.connect(...).")}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                <div className="px-4 py-2 border-t theme-border flex items-center justify-between gap-3 text-[11px]">
-                  <div className="text-zinc-500 flex items-center gap-2">
-                    {(selectedRuntime?.status || "idle") === "running" ? (
-                      <>
-                        <CheckCircle2 size={13} strokeWidth={2} className="text-emerald-300" />
-                        <span>{t("Script running")}</span>
-                      </>
-                    ) : selectedRuntime?.status === "error" ? (
-                      <>
-                        <AlertCircle size={13} strokeWidth={2} className="text-red-300" />
-                        <span className="text-red-300">{selectedRuntime.lastError || t("Script error")}</span>
-                      </>
-                    ) : (
-                      <span>{t("Script idle")}</span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => {
-                        if (!draft) return;
-                        if (!selectedScript) return;
-                        if (!draftDirty) {
-                          void handleRunScript(selectedScript.id);
-                          return;
-                        }
-                        void handleSaveDraft().then(() => {
-                          handleRunScript(selectedScript.id);
-                        });
-                      }}
-                      className="px-3 py-1.5 rounded-lg border border-[var(--accent-color)] bg-[var(--textboxes-bg)] text-[12px] text-[var(--textboxes-fg)] hover:brightness-110 transition"
-                    >
-                      <span className="inline-flex items-center gap-1.5">
-                        <Play size={11} strokeWidth={2} />
-                        {t("Run latest")}
-                      </span>
-                    </button>
-                    <button
-                      onClick={handleClose}
-                      className="px-3 py-1.5 rounded-lg border border-zinc-700 bg-zinc-800/45 text-[12px] text-zinc-300 hover:bg-zinc-700 transition-colors"
-                    >
-                      {t("Close")}
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-          </section>
-
-          {scriptContextMenu && contextScript && (
-            <div
-              ref={scriptContextRef}
-              className="theme-modal-scope theme-panel theme-border fixed z-[120] min-w-[220px] bg-zinc-900/95 backdrop-blur-xl border border-zinc-700/50 rounded-xl shadow-2xl py-1.5 animate-scale-in"
-              style={{
-                left: scriptContextPos?.left ?? scriptContextMenu.x,
-                top: scriptContextPos?.top ?? scriptContextMenu.y,
-              }}
-            >
-              <MenuLevel>
-                {scriptContextItems.map((item, index) => (
-                  <MenuItemView
-                    key={`${contextScript.id}-${index}`}
-                    item={item}
-                    close={closeScriptContextMenu}
-                    itemKey={String(index)}
-                  />
-                ))}
-              </MenuLevel>
-            </div>
+            </>
           )}
-        </div>
+        </section>
+
+        <ContextMenuPopup position={scriptContextMenu} onClose={closeScriptContextMenu} className="min-w-[220px] py-1.5">
+          <MenuItems items={scriptContextItems} />
+        </ContextMenuPopup>
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -3877,12 +3766,10 @@ function ScriptUiRenderer({
           const checked = Boolean(element.value);
           return (
             <label key={element.id} className="inline-flex items-center gap-2 text-[12px] text-zinc-300">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={checked}
                 disabled={element.disabled}
-                onChange={(event) => {
-                  const value = event.target.checked;
+                onChange={(value) => {
                   updateElementValue(element.id, value);
                   onEvent(scriptId, {
                     id: element.id,
@@ -3890,7 +3777,6 @@ function ScriptUiRenderer({
                     value,
                   });
                 }}
-                className="h-3.5 w-3.5 accent-sky-500"
               />
               {element.label || element.text || element.id}
             </label>
@@ -3900,30 +3786,24 @@ function ScriptUiRenderer({
         if (element.type === "select") {
           const value = String(element.value || "");
           return (
-            <label key={element.id} className="block text-[11px] text-zinc-400">
+            <div key={element.id} className="block text-[11px] text-zinc-400">
               {element.label || element.id}
-              <select
-                value={value}
-                disabled={element.disabled}
-                style={widthStyle}
-                onChange={(event) => {
-                  const next = event.target.value;
-                  updateElementValue(element.id, next);
-                  onEvent(scriptId, {
-                    id: element.id,
-                    action: "change",
-                    value: next,
-                  });
-                }}
-                className="mt-1 w-full px-2 py-1 rounded-md bg-zinc-800/50 border border-zinc-700/70 text-[12px] text-zinc-200 focus:outline-none focus:border-zinc-500"
-              >
-                {(element.options || []).map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <span className="mt-1 block" style={widthStyle}>
+                <Select
+                  value={value}
+                  disabled={element.disabled}
+                  options={element.options || []}
+                  onChange={(next) => {
+                    updateElementValue(element.id, next);
+                    onEvent(scriptId, {
+                      id: element.id,
+                      action: "change",
+                      value: next,
+                    });
+                  }}
+                />
+              </span>
+            </div>
           );
         }
 

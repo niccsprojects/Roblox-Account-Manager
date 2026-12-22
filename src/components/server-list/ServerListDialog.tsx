@@ -3,7 +3,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { useStore } from "../../store";
 import { usePrompt } from "../../hooks/usePrompt";
 import { useJoinOnlineWarning } from "../../hooks/useJoinOnlineWarning";
-import { useModalClose } from "../../hooks/useModalClose";
 import { useTr } from "../../i18n/text";
 import type { TabId, GameEntry } from "./types";
 import { recordRecentGame, loadFavorites, saveFavorites } from "./types";
@@ -13,6 +12,7 @@ import { FavoritesTab } from "./FavoritesTab";
 import { RecentTab } from "./RecentTab";
 import { TabBar } from "./TabBar";
 import { X } from "lucide-react";
+import { Modal, ModalTitle } from "../ui/Modal";
 
 interface ServerListDialogProps {
   open: boolean;
@@ -24,7 +24,6 @@ export function ServerListDialog({ open, onClose }: ServerListDialogProps) {
   const store = useStore();
   const prompt = usePrompt();
   const confirmJoinOnline = useJoinOnlineWarning();
-  const { visible, closing, handleClose } = useModalClose(open, onClose);
   const [activeTab, setActiveTab] = useState<TabId>("servers");
   const [localPlaceId, setLocalPlaceId] = useState(store.placeId);
   const [refreshOnOpenSignal, setRefreshOnOpenSignal] = useState(0);
@@ -38,15 +37,6 @@ export function ServerListDialog({ open, onClose }: ServerListDialogProps) {
       setRefreshOnOpenSignal((v) => v + 1);
     }
   }, [open, store.placeId]);
-
-  useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") handleClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, handleClose]);
 
   async function handleJoinServer(jobId: string) {
     store.setJobId(jobId);
@@ -105,72 +95,67 @@ export function ServerListDialog({ open, onClose }: ServerListDialogProps) {
     store.addToast(t("Added to favorites"));
   }
 
-  if (!visible) return null;
 
   return (
-    <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm ${closing ? "animate-fade-out" : "animate-fade-in"}`}
-      onClick={handleClose}
+    <Modal
+      open={open}
+      onClose={onClose}
+      className="theme-modal-scope theme-panel theme-border bg-zinc-900 border border-zinc-800/80 rounded-2xl shadow-2xl w-[680px] h-[560px] flex flex-col overflow-hidden"
     >
-      <div
-        className={`theme-modal-scope theme-panel theme-border bg-zinc-900 border border-zinc-800/80 rounded-2xl shadow-2xl w-[680px] h-[560px] flex flex-col overflow-hidden ${closing ? "animate-scale-out" : "animate-scale-in"}`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-5 pt-4 pb-3 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <h2 className="text-[15px] font-semibold text-zinc-100 tracking-tight">{t("Server List")}</h2>
-            {userId && (
-              <span className="text-[10px] text-zinc-600 bg-zinc-800/60 px-2 py-0.5 rounded">
-                {store.selectedAccount?.Alias || store.selectedAccount?.Username}
-              </span>
-            )}
-          </div>
-          <button
-            onClick={handleClose}
-            className="p-1 rounded-md text-zinc-600 hover:text-zinc-400 hover:bg-zinc-800 transition-colors"
-          >
-            <X size={16} strokeWidth={2} />
-          </button>
-        </div>
-
-        <TabBar activeTab={activeTab} onTabChange={setActiveTab} />
-
-        <div className="h-px bg-zinc-800/60 mx-5 mt-2.5" />
-
-        <div className="flex-1 overflow-hidden px-5 py-3 min-h-0">
-          {activeTab === "servers" && (
-            <ServersTab
-              placeId={localPlaceId}
-              setPlaceId={setLocalPlaceId}
-              onJoinServer={handleJoinServer}
-              addToast={store.addToast}
-              userId={userId}
-              refreshOnOpenSignal={refreshOnOpenSignal}
-            />
-          )}
-          {activeTab === "games" && (
-            <GamesTab
-              onSelectGame={handleSelectGame}
-              onJoinGame={handleJoinGame}
-              addToast={store.addToast}
-              onAddFavorite={handleAddFavorite}
-            />
-          )}
-          {activeTab === "favorites" && (
-            <FavoritesTab
-              onSelectGame={(placeId) => handleSelectGame(placeId)}
-              addToast={store.addToast}
-            />
-          )}
-          {activeTab === "recent" && (
-            <RecentTab
-              onSelectGame={(placeId, name, iconUrl) => handleSelectGame(placeId, name, iconUrl)}
-              maxRecent={maxRecent}
-              userId={userId}
-            />
+      <div className="flex items-center justify-between px-5 pt-4 pb-3 shrink-0">
+        <div className="flex items-center gap-2.5">
+          <ModalTitle className="text-[15px] font-semibold text-zinc-100 tracking-tight">{t("Server List")}</ModalTitle>
+          {userId && (
+            <span className="text-[10px] text-zinc-600 bg-zinc-800/60 px-2 py-0.5 rounded">
+              {store.selectedAccount?.Alias || store.selectedAccount?.Username}
+            </span>
           )}
         </div>
+        <button aria-label={t("Close")}
+          onClick={onClose}
+          className="p-1 rounded-md text-zinc-600 hover:text-zinc-400 hover:bg-zinc-800 transition-colors"
+        >
+          <X size={16} strokeWidth={2} />
+        </button>
       </div>
-    </div>
+
+      <TabBar activeTab={activeTab} onTabChange={setActiveTab} />
+
+      <div className="h-px bg-zinc-800/60 mx-5 mt-2.5" />
+
+      <div className="flex-1 overflow-hidden px-5 py-3 min-h-0">
+        {activeTab === "servers" && (
+          <ServersTab
+            placeId={localPlaceId}
+            setPlaceId={setLocalPlaceId}
+            onJoinServer={handleJoinServer}
+            addToast={store.addToast}
+            userId={userId}
+            refreshOnOpenSignal={refreshOnOpenSignal}
+          />
+        )}
+        {activeTab === "games" && (
+          <GamesTab
+            onSelectGame={handleSelectGame}
+            onJoinGame={handleJoinGame}
+            addToast={store.addToast}
+            onAddFavorite={handleAddFavorite}
+          />
+        )}
+        {activeTab === "favorites" && (
+          <FavoritesTab
+            onSelectGame={(placeId) => handleSelectGame(placeId)}
+            addToast={store.addToast}
+          />
+        )}
+        {activeTab === "recent" && (
+          <RecentTab
+            onSelectGame={(placeId, name, iconUrl) => handleSelectGame(placeId, name, iconUrl)}
+            maxRecent={maxRecent}
+            userId={userId}
+          />
+        )}
+      </div>
+    </Modal>
   );
 }

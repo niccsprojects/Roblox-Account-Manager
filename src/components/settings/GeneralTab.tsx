@@ -9,7 +9,7 @@ import { Divider } from "../ui/Divider";
 import { SectionLabel } from "../ui/SectionLabel";
 import { WarningBadge } from "../ui/WarningBadge";
 import { Select } from "../ui/Select";
-import i18n, { normalizeLanguage } from "../../i18n";
+import { normalizeLanguage, setLanguage } from "../../i18n";
 import { useTr } from "../../i18n/text";
 import { useStore } from "../../store";
 import {
@@ -96,7 +96,7 @@ export function GeneralTab({ s }: { s: UseSettingsReturn }) {
             onChange={(value) => {
               const next = normalizeLanguage(value);
               s.set("General", "Language", next);
-              void i18n.changeLanguage(next);
+              void setLanguage(next);
             }}
           />
         </div>

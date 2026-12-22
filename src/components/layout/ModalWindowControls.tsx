@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { Minus, Square, Copy, X } from "lucide-react";
 import { useTr } from "../../i18n/text";
+import { usePersistentLayer } from "../ui/usePersistentLayer";
 
 export function ModalWindowControls({ visible }: { visible: boolean }) {
   const t = useTr();
   const appWindow = getCurrentWindow();
   const [maximized, setMaximized] = useState(false);
   const [minimizeToTray, setMinimizeToTray] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  usePersistentLayer(ref);
 
   useEffect(() => {
     if (!visible) return;
@@ -34,8 +37,10 @@ export function ModalWindowControls({ visible }: { visible: boolean }) {
 
   return (
     <div
+      ref={ref}
+      popover="manual"
       className={[
-        "fixed top-2.5 right-3 z-[140] flex items-center gap-1 rounded-xl border theme-border",
+        "fixed top-2.5 right-3 bottom-auto left-auto m-0 overflow-visible z-[140] flex items-center gap-1 rounded-xl border theme-border",
         "bg-[color:var(--panel-bg)]/96 px-1.5 py-1 backdrop-blur-md",
         "transition-all duration-250 ease-out",
         visible

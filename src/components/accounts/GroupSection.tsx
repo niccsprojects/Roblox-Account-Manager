@@ -4,7 +4,7 @@ import { useSortable, SortableContext, verticalListSortingStrategy } from "@dnd-
 import { CSS } from "@dnd-kit/utilities";
 import { useStore } from "../../store";
 import type { Account } from "../../types";
-import { SortableAccountRow } from "./AccountRow";
+import { AccountRow } from "./AccountRow";
 import { useTr } from "../../i18n/text";
 
 export function GroupSection({
@@ -115,7 +115,7 @@ export function GroupSection({
         }`}
       >
         <SortableContext items={collapsed ? [] : groupIds} strategy={verticalListSortingStrategy}>
-          {!collapsed && accounts.map((account) => <SortableAccountRow key={account.UserID} account={account} />)}
+          {!collapsed && accounts.map((account) => <AccountRow key={account.UserID} account={account} />)}
           {!collapsed && accounts.length === 0 && store.reorderMode && (
             <div className="px-3 py-2 text-[11px] theme-muted italic">{t("Drop accounts here")}</div>
           )}

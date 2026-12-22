@@ -133,7 +133,10 @@ export function RecentJobsList({ onSelect }: RecentJobsListProps) {
                       onChange={(e) => setEditValue(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter") commitEdit(entry.raw, entry.kind);
-                        if (e.key === "Escape") setEditing(null);
+                        if (e.key === "Escape") {
+                          e.preventDefault();
+                          setEditing(null);
+                        }
                       }}
                       placeholder={t("Name")}
                       className="sidebar-input flex-1 min-w-0 text-[11px]"

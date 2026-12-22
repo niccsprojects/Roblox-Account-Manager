@@ -1,3 +1,4 @@
+@layer ui-sdk;
 @import "tailwindcss";
 
 @theme {
@@ -606,21 +607,6 @@ body {
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
-@keyframes tooltip-pop {
-  from { opacity: 0; transform: translate3d(0, var(--tt-from-y, 6px), 0) scale(0.985); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-}
-
-@keyframes scale-out {
-  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-  to { opacity: 0; transform: translate3d(0, 1px, 0) scale(0.985); }
-}
-
-@keyframes fade-out {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
-
 @keyframes expand {
   from { opacity: 0; max-height: 0; }
   to { opacity: 1; max-height: 500px; }
@@ -629,11 +615,6 @@ body {
 @keyframes collapse {
   from { opacity: 1; max-height: 500px; }
   to { opacity: 0; max-height: 0; }
-}
-
-@keyframes toast-in {
-  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.985); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 @keyframes shimmer {
@@ -661,14 +642,6 @@ body {
   animation: scale-in 0.15s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.animate-tooltip-pop {
-  animation: tooltip-pop 0.14s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.animate-scale-out {
-  animation: scale-out 0.1s cubic-bezier(0.4, 0, 1, 1) both;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .restricted-fluid-svg,
   .restricted-wave-prism,
@@ -684,14 +657,6 @@ body {
   .restricted-fluid-svg animate {
     display: none;
   }
-
-  .animate-tooltip-pop {
-    animation: none !important;
-  }
-}
-
-.animate-fade-out {
-  animation: fade-out 0.09s linear both;
 }
 
 .animate-expand {
@@ -704,8 +669,153 @@ body {
   overflow: hidden;
 }
 
-.animate-toast {
-  animation: toast-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+:is([data-slot="dialog-backdrop"], [data-slot="alert-dialog-backdrop"]) {
+  transition: opacity 150ms ease-out;
+}
+
+:is([data-slot="dialog-backdrop"], [data-slot="alert-dialog-backdrop"]):is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+
+:is([data-slot="dialog-backdrop"], [data-slot="alert-dialog-backdrop"])[data-ending-style] {
+  transition-duration: 90ms;
+  transition-timing-function: linear;
+}
+
+:is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
+  transition:
+    opacity 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    translate 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    scale 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]):is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  translate: 0 2px;
+  scale: 0.985;
+}
+
+:is([data-slot="dialog-content"], [data-slot="alert-dialog-content"])[data-ending-style] {
+  translate: 0 1px;
+  transition-duration: 100ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
+}
+
+:is([data-slot="menu-content"], [data-slot="select-content"], [data-slot="popover-content"]) {
+  transition:
+    opacity 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    translate 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    scale 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:is([data-slot="menu-content"], [data-slot="select-content"], [data-slot="popover-content"])[data-starting-style] {
+  opacity: 0;
+  translate: 0 2px;
+  scale: 0.985;
+}
+
+[data-slot="tooltip-content"] {
+  transition:
+    opacity 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    translate 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    scale 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-slot="tooltip-content"][data-starting-style] {
+  opacity: 0;
+  scale: 0.985;
+}
+
+[data-slot="tooltip-content"][data-side="top"][data-starting-style] {
+  translate: 0 6px;
+}
+
+[data-slot="tooltip-content"][data-side="bottom"][data-starting-style] {
+  translate: 0 -6px;
+}
+
+[data-slot="tooltip-content"][data-instant] {
+  transition: none;
+}
+
+@layer base {
+  button:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 1px solid var(--accent-color);
+    outline-offset: 2px;
+  }
+}
+
+[data-modality="keyboard"] [data-slot="select-item"][data-highlighted] {
+  outline: 1px solid var(--accent-color);
+  outline-offset: -1px;
+}
+
+[data-slot="tabs-indicator"] {
+  left: var(--active-tab-left);
+  top: var(--active-tab-top);
+  width: var(--active-tab-width);
+  height: var(--active-tab-height);
+  transition:
+    left 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    top 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-slot="tabs-indicator"][data-activation-direction="none"] {
+  transition: none;
+}
+
+[data-slot="tabs-panel"] {
+  transition:
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    translate 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-slot="tabs-panel"][data-starting-style][data-activation-direction="right"] {
+  opacity: 0;
+  translate: 12px 0;
+}
+
+[data-slot="tabs-panel"][data-starting-style][data-activation-direction="left"] {
+  opacity: 0;
+  translate: -12px 0;
+}
+
+[data-slot="tabs-panel"]:focus-visible {
+  outline: 1px solid var(--accent-color);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+[data-slot="toast-list"] {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-slot="toast"] {
+  transition:
+    opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    translate 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    scale 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-slot="toast"][data-starting-style] {
+  opacity: 0;
+  translate: 0 8px;
+  scale: 0.985;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot] {
+    transition: none !important;
+  }
 }
 
 .sidebar-input {
@@ -792,29 +902,16 @@ body {
   transform: scale(0.96);
 }
 
-@keyframes settings-enter-right {
-  from { opacity: 0; transform: translateX(12px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-
-@keyframes settings-enter-left {
-  from { opacity: 0; transform: translateX(-12px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-
 @keyframes settings-exit {
   from { opacity: 1; }
   to { opacity: 0; }
 }
 
-.settings-slide-in-right {
-  animation: settings-enter-right 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.settings-slide-in-left {
-  animation: settings-enter-left 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
 .settings-slide-out {
   animation: settings-exit 80ms ease-out both;
+}
+
+.account-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 32px;
 }

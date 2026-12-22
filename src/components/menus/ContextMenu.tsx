@@ -1,50 +1,24 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useStore } from "../../store";
 import { usePrompt, useConfirm } from "../../hooks/usePrompt";
 import { useTr } from "../../i18n/text";
 import { MAX_ALIAS_LENGTH } from "../../types";
-import { MenuItemView, MenuLevel } from "./MenuItemView";
-import type { MenuItem } from "./MenuItemView";
+import { ContextMenuPopup, MenuItems, type MenuItem } from "../ui/Menu";
 
 export function ContextMenu() {
+  const store = useStore();
+  return (
+    <ContextMenuPopup position={store.contextMenu} onClose={store.closeContextMenu} className="min-w-[220px] py-1.5">
+      <AccountMenuItems />
+    </ContextMenuPopup>
+  );
+}
+
+function AccountMenuItems() {
   const store = useStore();
   const t = useTr();
   const prompt = usePrompt();
   const confirm = useConfirm();
-  const ref = useRef<HTMLDivElement>(null);
-  const [menuPos, setMenuPos] = useState<{ left: number; top: number } | null>(null);
-
-  useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        store.closeContextMenu();
-      }
-    }
-    function handleEsc(e: KeyboardEvent) {
-      if (e.key === "Escape") store.closeContextMenu();
-    }
-    document.addEventListener("mousedown", handleClick);
-    document.addEventListener("keydown", handleEsc);
-    return () => {
-      document.removeEventListener("mousedown", handleClick);
-      document.removeEventListener("keydown", handleEsc);
-    };
-  }, [store.closeContextMenu]);
-
-  useLayoutEffect(() => {
-    if (!store.contextMenu) return;
-    const el = ref.current;
-    if (!el) return;
-    const pad = 8;
-    const width = el.offsetWidth || 220;
-    const height = el.offsetHeight || 360;
-    const left = Math.max(pad, Math.min(store.contextMenu.x, window.innerWidth - width - pad));
-    const top = Math.max(pad, Math.min(store.contextMenu.y, window.innerHeight - height - pad));
-    setMenuPos({ left, top });
-  }, [store.contextMenu]);
-
-  if (!store.contextMenu) return null;
 
   const accounts = store.selectedAccounts;
   const single = accounts.length === 1 ? accounts[0] : null;
@@ -388,29 +362,5 @@ export function ContextMenu() {
     }
   );
 
-  const pos = store.contextMenu;
-
-  return (
-    <div
-      ref={ref}
-      className="theme-modal-scope theme-panel theme-border fixed z-50 min-w-[220px] bg-zinc-900/95 backdrop-blur-xl border border-zinc-700/50 rounded-xl shadow-2xl py-1.5 animate-scale-in"
-      style={{
-        left: menuPos?.left ?? pos.x,
-        top: menuPos?.top ?? pos.y,
-      }}
-    >
-      <MenuLevel>
-        {items
-          .filter((item) => !item.devOnly || store.devMode)
-          .map((item, i) => (
-            <MenuItemView
-              key={i}
-              item={item}
-              close={store.closeContextMenu}
-              itemKey={String(i)}
-            />
-          ))}
-      </MenuLevel>
-    </div>
-  );
+  return <MenuItems items={items.filter((item) => !item.devOnly || store.devMode)} />;
 }
