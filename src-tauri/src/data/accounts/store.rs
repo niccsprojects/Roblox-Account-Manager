@@ -266,7 +266,7 @@ impl AccountStore {
         let mut current = fs::read(&self.file_path)
             .map_err(|e| format!("Failed to read the current account file: {}", e))?;
         if !current.is_empty() && !crypto::is_encrypted(&current) {
-            current = crypto::encrypt(&String::from_utf8_lossy(&current), &hash)
+            current = crypto::encrypt(&current, &hash)
                 .map_err(|e| format!("Failed to protect the current account file: {}", e))?;
         }
         atomic_file::write_without_backup(&self.replaced_path(), &current)
@@ -1301,7 +1301,8 @@ mod tests {
     #[test]
     fn a_damaged_plain_file_is_kept_encrypted() {
         let store = two_saves("plain-kept", None);
-        fs::write(&store.file_path, b"[{\"SecurityToken\":\"secret-cookie\"").unwrap();
+        let damaged = b"[{\"SecurityToken\":\"secret-cookie\xff\"";
+        fs::write(&store.file_path, damaged).unwrap();
         let reopened = AccountStore::new(store.file_path.clone());
         assert_eq!(reopened.needs_password(&[]), Ok(true));
         reopened.restore_backup(None, &[]).unwrap();
@@ -1312,7 +1313,9 @@ mod tests {
             .filter(|entry| entry.file_name().to_string_lossy().starts_with(&format!("{stem}.replaced-")))
             .collect();
         assert_eq!(kept.len(), 1);
-        assert!(crypto::is_encrypted(&fs::read(kept[0].path()).unwrap()));
+        let copy = fs::read(kept[0].path()).unwrap();
+        let hash = reopened.password_hash.lock().unwrap().clone().unwrap();
+        assert_eq!(crypto::decrypt(&copy, &hash).unwrap(), damaged);
         cleanup(&reopened);
     }
 
