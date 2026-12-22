@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { useStore } from "../../store";
 import { useTr } from "../../i18n/text";
 import { ModalWindowControls } from "./ModalWindowControls";
@@ -687,6 +688,24 @@ export function PasswordScreen() {
   const [retryFailed, setRetryFailed] = useState(false);
   const restrictedBackgroundStyle = normalizeRestrictedBackgroundStyle(store.settings?.General?.RestrictedBackgroundStyle);
 
+  const [backup, setBackup] = useState<{ accounts: number; savedAt: string; password: string | null } | null>(null);
+
+  const checkBackup = async (withPassword: string | null) => {
+    const offer = await invoke<{ accounts: number; savedAt: string } | null>("vault_backup_offer", {
+      password: withPassword,
+    }).catch(() => null);
+    if (offer) setBackup({ ...offer, password: withPassword });
+  };
+
+  useEffect(() => {
+    void checkBackup(null);
+  }, []);
+
+  const handleUnlock = async () => {
+    if (!password || store.unlocking) return;
+    if (!(await store.unlock(password))) await checkBackup(password);
+  };
+
   const handleRetryAutoUnlock = async () => {
     setRetryFailed(false);
     const unlocked = await store.retryAutoUnlock();
@@ -727,18 +746,36 @@ export function PasswordScreen() {
               {store.error}
             </div>
           )}
+          {backup && (
+            <div className="mb-4 rounded-lg border theme-border px-4 py-3 text-xs text-[var(--panel-fg)] animate-fade-in">
+              <p className="leading-relaxed">
+                {t("The account file could not be opened. A backup with {{count}} accounts from {{date}} can be restored, the current file is kept next to it", {
+                  count: backup.accounts,
+                  date: new Date(backup.savedAt).toLocaleString(),
+                })}
+              </p>
+              <button
+                type="button"
+                onClick={() => void store.restoreVaultBackup(backup.password)}
+                disabled={store.unlocking}
+                className="theme-btn mt-3 w-full rounded-lg px-4 py-2 text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {t("Restore backup")}
+              </button>
+            </div>
+          )}
           <input
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && password && store.unlock(password)}
+            onKeyDown={(e) => e.key === "Enter" && void handleUnlock()}
             placeholder={t("Password")}
             className="restricted-auth-input theme-input mb-4 w-full rounded-lg px-4 py-2.5 text-sm focus:outline-none transition-colors"
             autoFocus
           />
           <button
             type="button"
-            onClick={() => store.unlock(password)}
+            onClick={() => void handleUnlock()}
             disabled={store.unlocking || !password}
             className="restricted-auth-btn theme-btn w-full rounded-lg px-4 py-2.5 text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed"
           >

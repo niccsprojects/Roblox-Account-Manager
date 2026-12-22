@@ -4,6 +4,7 @@ pub struct AccountStore {
     master_key: Mutex<Option<Vec<u8>>>,
     user_locked: Mutex<bool>,
     loaded: Mutex<bool>,
+    saving: Mutex<()>,
     file_path: PathBuf,
 }
 
@@ -16,6 +17,13 @@ pub struct OldAccountImportSummary {
     pub skipped: usize,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultBackup {
+    pub accounts: usize,
+    pub saved_at: DateTime<Utc>,
+}
+
 const IMPORT_PASSWORD_REQUIRED: &str = "IMPORT_PASSWORD_REQUIRED";
 
 impl AccountStore {
@@ -26,6 +34,7 @@ impl AccountStore {
             master_key: Mutex::new(None),
             user_locked: Mutex::new(false),
             loaded: Mutex::new(false),
+            saving: Mutex::new(()),
             file_path,
         }
     }
@@ -43,14 +52,32 @@ impl AccountStore {
         Ok(())
     }
 
-    fn backup_vault_file(&self) {
-        if !self.file_path.exists() {
-            return;
+    #[cfg(target_os = "windows")]
+    fn opens_without_password(&self) -> bool {
+        self.key_file_path().exists()
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    fn opens_without_password(&self) -> bool {
+        !self.lock_marker_path().exists()
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    fn lock_marker_path(&self) -> PathBuf {
+        self.file_path.with_extension("locked")
+    }
+
+    fn mark_locked(&self, _locked: bool) -> Result<(), String> {
+        #[cfg(not(target_os = "windows"))]
+        {
+            let marker = self.lock_marker_path();
+            if _locked {
+                fs::write(&marker, b"").map_err(|e| format!("Failed to mark the lock: {}", e))?;
+            } else if marker.exists() {
+                fs::remove_file(&marker).map_err(|e| format!("Failed to clear the lock: {}", e))?;
+            }
         }
-        let backup = self.file_path.with_extension("json.bak");
-        if let Err(e) = fs::copy(&self.file_path, &backup) {
-            eprintln!("Warning: Failed to back up account file: {}", e);
-        }
+        Ok(())
     }
 
     pub fn is_encrypted(&self) -> Result<bool, String> {
@@ -58,8 +85,8 @@ impl AccountStore {
             return Ok(false);
         }
 
-        let data =
-            fs::read(&self.file_path).map_err(|e| format!("Failed to read account file: {}", e))?;
+        let data = fs::read(&self.file_path)
+            .map_err(|e| format!("Failed to read account file: {}", e))?;
 
         Ok(crypto::is_encrypted(&data))
     }
@@ -76,11 +103,11 @@ impl AccountStore {
             return Ok(false);
         }
 
-        let data =
-            fs::read(&self.file_path).map_err(|e| format!("Failed to read account file: {}", e))?;
+        let data = fs::read(&self.file_path)
+            .map_err(|e| format!("Failed to read account file: {}", e))?;
 
-        if data.is_empty() || !crypto::is_encrypted(&data) {
-            return Ok(false);
+        if !crypto::is_encrypted(&data) {
+            return Ok(self.has_backup() && !Self::is_readable_plain(&data));
         }
 
         let key_path = self.key_file_path();
@@ -128,6 +155,7 @@ impl AccountStore {
         drop(loaded);
 
         if used_master {
+            vault_key::ensure_key_backup(&key_path);
             self.set_session_key(
                 master_hash.expect("master hash present when used_master"),
                 master,
@@ -163,7 +191,6 @@ impl AccountStore {
         };
 
         if should_save {
-            self.backup_vault_file();
             if let Err(e) = self.save() {
                 eprintln!(
                     "Warning: Failed to re-encrypt account file with current key: {}",
@@ -173,6 +200,85 @@ impl AccountStore {
         }
 
         Ok(false)
+    }
+
+    fn has_backup(&self) -> bool {
+        fs::metadata(atomic_file::backup_path(&self.file_path)).is_ok_and(|m| m.len() > 0)
+    }
+
+    fn is_readable_plain(data: &[u8]) -> bool {
+        !data.is_empty() && Self::decode_plain_or_legacy_accounts(data).is_ok()
+    }
+
+    fn open_backup(
+        &self,
+        password: Option<&str>,
+        recovery_hashes: &[Vec<u8>],
+    ) -> Option<(Vec<u8>, Vec<u8>, VaultBackup)> {
+        let path = atomic_file::backup_path(&self.file_path);
+        let data = fs::read(&path).ok().filter(|data| crypto::is_encrypted(data))?;
+        let hashes = match password {
+            Some(password) => vec![crypto::hash_password(password.trim())],
+            None => {
+                if !self.opens_without_password() {
+                    return None;
+                }
+                vault_key::load_master_key(&self.key_file_path(), recovery_hashes)
+                    .map(|master| vault_key::master_password_hash(&master))
+                    .into_iter()
+                    .chain(crypto::fresh_device_hash_candidates())
+                    .chain(recovery_hashes.iter().cloned())
+                    .collect()
+            }
+        };
+        let (content, hash) = hashes
+            .into_iter()
+            .find_map(|hash| Some((crypto::decrypt(&data, &hash).ok()?, hash)))?;
+        let accounts = Self::parse_accounts_json(&content).ok()?.len();
+        let saved_at: DateTime<Utc> = fs::metadata(&path).and_then(|m| m.modified()).ok()?.into();
+        Some((data, hash, VaultBackup { accounts, saved_at }))
+    }
+
+    pub fn backup_offer(
+        &self,
+        password: Option<&str>,
+        recovery_hashes: &[Vec<u8>],
+    ) -> Result<Option<VaultBackup>, String> {
+        if *self.loaded.lock().map_err(|e| e.to_string())? || !self.file_path.exists() {
+            return Ok(None);
+        }
+        Ok(self
+            .open_backup(password, recovery_hashes)
+            .map(|(_, _, offer)| offer))
+    }
+
+    pub fn restore_backup(
+        &self,
+        password: Option<&str>,
+        recovery_hashes: &[Vec<u8>],
+    ) -> Result<(), String> {
+        if *self.loaded.lock().map_err(|e| e.to_string())? {
+            return Err("The account file is already open".into());
+        }
+        let (data, hash, _) = self
+            .open_backup(password, recovery_hashes)
+            .ok_or("The backup could not be opened")?;
+        let mut current = fs::read(&self.file_path)
+            .map_err(|e| format!("Failed to read the current account file: {}", e))?;
+        if !current.is_empty() && !crypto::is_encrypted(&current) {
+            current = crypto::encrypt(&current, &hash)
+                .map_err(|e| format!("Failed to protect the current account file: {}", e))?;
+        }
+        atomic_file::write_without_backup(&self.replaced_path(), &current)
+            .map_err(|e| format!("Failed to keep the current account file: {}", e))?;
+        atomic_file::write_without_backup(&self.file_path, &data)?;
+        match password {
+            Some(password) => self.load_with_password(password),
+            None if self.needs_password(recovery_hashes)? => {
+                Err("The backup could not be opened".into())
+            }
+            None => Ok(()),
+        }
     }
 
     pub fn rekey_after_identifier_change(&self, new_identifier: &str) -> Result<(), String> {
@@ -200,7 +306,6 @@ impl AccountStore {
             return self.set_session_key(new_device_hash, None);
         }
 
-        self.backup_vault_file();
         self.set_session_key(new_device_hash, None)?;
         self.save()
     }
@@ -219,10 +324,13 @@ impl AccountStore {
             return Ok(());
         }
 
-        let data =
-            fs::read(&self.file_path).map_err(|e| format!("Failed to read account file: {}", e))?;
+        let data = fs::read(&self.file_path)
+            .map_err(|e| format!("Failed to read account file: {}", e))?;
 
         if data.is_empty() {
+            if self.has_backup() {
+                return Err("The account file is empty".to_string());
+            }
             let mut loaded = self.loaded.lock().map_err(|e| e.to_string())?;
             *loaded = true;
             return Ok(());
@@ -263,8 +371,12 @@ impl AccountStore {
             return Ok(());
         }
 
-        let data =
-            fs::read(&self.file_path).map_err(|e| format!("Failed to read account file: {}", e))?;
+        let data = fs::read(&self.file_path)
+            .map_err(|e| format!("Failed to read account file: {}", e))?;
+
+        if data.is_empty() && self.has_backup() {
+            return Err("The account file is empty".to_string());
+        }
 
         if data.is_empty() {
             let mut accounts = self.accounts.lock().map_err(|e| e.to_string())?;
@@ -298,22 +410,67 @@ impl AccountStore {
         drop(user_locked);
         let mut loaded = self.loaded.lock().map_err(|e| e.to_string())?;
         *loaded = true;
+        drop(loaded);
+        self.set_aside_foreign_backup(password);
+        self.mark_locked(true)?;
+        Ok(())
+    }
+
+    fn set_aside_foreign_backup(&self, password: &str) {
+        let path = atomic_file::backup_path(&self.file_path);
+        let backup = fs::read(&path).unwrap_or_default();
+        if backup.is_empty()
+            || crypto::decrypt(&backup, &crypto::hash_password(password.trim())).is_ok()
+        {
+            return;
+        }
+        let opens_on_this_device = crypto::fresh_device_hash_candidates()
+            .iter()
+            .any(|hash| crypto::decrypt(&backup, hash).is_ok());
+        let done = if opens_on_this_device {
+            atomic_file::remove_backup(&self.file_path)
+        } else {
+            atomic_file::replace(&path, &self.replaced_path())
+        };
+        if let Err(e) = done {
+            eprintln!("{}", e);
+        }
+    }
+
+    fn replaced_path(&self) -> PathBuf {
+        let stamp = Utc::now().format("%Y%m%d-%H%M%S%3f");
+        self.file_path.with_extension(format!("replaced-{stamp}.json"))
+    }
+
+    fn ensure_unlocked(&self) -> Result<(), String> {
+        if *self.loaded.lock().map_err(|e| e.to_string())? {
+            return Ok(());
+        }
+        let has_data = fs::metadata(&self.file_path)
+            .is_ok_and(|m| m.len() > 0 || self.has_backup());
+        if has_data {
+            return Err(
+                "Refusing to overwrite existing account data before it was unlocked".to_string(),
+            );
+        }
         Ok(())
     }
 
     pub fn save(&self) -> Result<(), String> {
-        {
-            let loaded = self.loaded.lock().map_err(|e| e.to_string())?;
-            if !*loaded {
-                let existing_len = fs::metadata(&self.file_path).map(|m| m.len()).unwrap_or(0);
-                if existing_len > 0 {
-                    return Err(
-                        "Refusing to overwrite existing account data before it was unlocked"
-                            .to_string(),
-                    );
-                }
-            }
-        }
+        let _saving = self.saving.lock().map_err(|e| e.to_string())?;
+        let replaces_encrypted_file =
+            fs::read(&self.file_path).is_ok_and(|data| crypto::is_encrypted(&data));
+        self.save_with(if replaces_encrypted_file {
+            atomic_file::write
+        } else {
+            atomic_file::write_without_backup
+        })
+    }
+
+    fn save_with(&self, write: fn(&Path, &[u8]) -> Result<(), String>) -> Result<(), String> {
+        self.ensure_unlocked()?;
+        #[cfg(target_os = "windows")]
+        self.ensure_default_key()?;
 
         let accounts = self.accounts.lock().map_err(|e| e.to_string())?;
 
@@ -329,7 +486,7 @@ impl AccountStore {
 
         let data = crypto::encrypt(&json, &hash).map_err(|e| format!("Failed to encrypt: {}", e))?;
 
-        fs::write(&self.file_path, data)
+        write(&self.file_path, &data)
             .map_err(|e| format!("Failed to write account file: {}", e))?;
 
         let mut loaded = self.loaded.lock().map_err(|e| e.to_string())?;
@@ -348,51 +505,83 @@ impl AccountStore {
                 return Err("Password must be at least 8 characters".to_string());
             }
         }
+        let _saving = self.saving.lock().map_err(|e| e.to_string())?;
+        self.ensure_unlocked()?;
+
+        let previous_hash = self.password_hash.lock().map_err(|e| e.to_string())?.clone();
+        let previous_master = self.master_key.lock().map_err(|e| e.to_string())?.clone();
+        let previous_locked = *self.user_locked.lock().map_err(|e| e.to_string())?;
+
+        let changed = self.change_password(password);
+        if changed.is_err() {
+            *self.password_hash.lock().map_err(|e| e.to_string())? = previous_hash;
+            *self.master_key.lock().map_err(|e| e.to_string())? = previous_master;
+            *self.user_locked.lock().map_err(|e| e.to_string())? = previous_locked;
+            let _ = self.mark_locked(previous_locked);
+            if previous_locked {
+                vault_key::remove_key_file(&self.key_file_path());
+            }
+        }
+        changed
+    }
+
+    fn change_password(&self, password: Option<&str>) -> Result<(), String> {
         let key_path = self.key_file_path();
+        atomic_file::remove_backup(&self.file_path)?;
 
         if let Some(value) = password {
             self.set_session_key(crypto::hash_password(value.trim()), None)?;
-            let mut user_locked = self.user_locked.lock().map_err(|e| e.to_string())?;
-            *user_locked = true;
-            drop(user_locked);
-            self.save()?;
+            *self.user_locked.lock().map_err(|e| e.to_string())? = true;
+            self.mark_locked(true)?;
+            self.save_with(atomic_file::write_without_backup)?;
             vault_key::remove_key_file(&key_path);
             return Ok(());
         }
 
-        let mut user_locked = self.user_locked.lock().map_err(|e| e.to_string())?;
-        *user_locked = false;
-        drop(user_locked);
+        *self.user_locked.lock().map_err(|e| e.to_string())? = false;
 
         #[cfg(target_os = "windows")]
-        {
-            let master_bytes = vault_key::generate_master_key();
-            let primary_device_hash = crypto::fresh_device_hash_candidates()
-                .first()
-                .cloned()
-                .unwrap_or_else(crypto::device_password_hash);
-            match vault_key::store_master_key(&key_path, &master_bytes, &primary_device_hash) {
-                Ok(()) => {
-                    let hash = vault_key::master_password_hash(&master_bytes);
-                    self.set_session_key(hash, Some(master_bytes))?;
-                }
-                Err(e) => {
-                    eprintln!("Warning: Failed to write vault key file: {}", e);
-                    self.set_session_key(primary_device_hash, None)?;
-                }
-            }
-        }
+        self.store_default_key()?;
         #[cfg(not(target_os = "windows"))]
         {
-            let mut password_hash = self.password_hash.lock().map_err(|e| e.to_string())?;
-            *password_hash = None;
-            drop(password_hash);
-            let mut master_key = self.master_key.lock().map_err(|e| e.to_string())?;
-            *master_key = None;
-            drop(master_key);
+            *self.password_hash.lock().map_err(|e| e.to_string())? = None;
+            *self.master_key.lock().map_err(|e| e.to_string())? = None;
         }
 
-        self.save()
+        self.save_with(atomic_file::write_without_backup)?;
+        self.mark_locked(false)
+    }
+
+    #[cfg(target_os = "windows")]
+    fn ensure_default_key(&self) -> Result<(), String> {
+        if self.password_hash.lock().map_err(|e| e.to_string())?.is_some() {
+            return Ok(());
+        }
+        self.store_default_key()
+    }
+
+    #[cfg(target_os = "windows")]
+    fn store_default_key(&self) -> Result<(), String> {
+        let master_bytes = self
+            .master_key
+            .lock()
+            .map_err(|e| e.to_string())?
+            .clone()
+            .unwrap_or_else(vault_key::generate_master_key);
+        let device_hash = crypto::fresh_device_hash_candidates()
+            .first()
+            .cloned()
+            .unwrap_or_else(crypto::device_password_hash);
+        match vault_key::store_master_key(&self.key_file_path(), &master_bytes, &device_hash) {
+            Ok(()) => {
+                let hash = vault_key::master_password_hash(&master_bytes);
+                self.set_session_key(hash, Some(master_bytes))
+            }
+            Err(e) => {
+                eprintln!("Warning: Failed to write vault key file: {}", e);
+                self.set_session_key(device_hash, None)
+            }
+        }
     }
 
     pub fn is_user_locked(&self) -> Result<bool, String> {
@@ -409,7 +598,9 @@ impl AccountStore {
         let mut accounts = self.accounts.lock().map_err(|e| e.to_string())?;
 
         if let Some(existing) = accounts.iter_mut().find(|a| a.user_id == account.user_id) {
-            existing.security_token = account.security_token;
+            if !account.security_token.trim().is_empty() {
+                existing.security_token = account.security_token;
+            }
             existing.username = account.username;
             existing.valid = account.valid;
             existing.last_use = account.last_use;
@@ -438,17 +629,29 @@ impl AccountStore {
         Ok(removed)
     }
 
-    pub fn update(&self, account: Account) -> Result<bool, String> {
+    pub fn modify(
+        &self,
+        user_id: i64,
+        change: impl FnOnce(&mut Account),
+    ) -> Result<bool, String> {
         let mut accounts = self.accounts.lock().map_err(|e| e.to_string())?;
+        let Some(existing) = accounts.iter_mut().find(|a| a.user_id == user_id) else {
+            return Ok(false);
+        };
+        change(existing);
+        drop(accounts);
+        self.save()?;
+        Ok(true)
+    }
 
-        if let Some(existing) = accounts.iter_mut().find(|a| a.user_id == account.user_id) {
-            *existing = account;
-            drop(accounts);
-            self.save()?;
-            Ok(true)
-        } else {
-            Ok(false)
-        }
+    pub fn update_details(&self, account: Account) -> Result<bool, String> {
+        self.modify(account.user_id, |existing| {
+            existing.alias = account.alias;
+            existing.description = account.description;
+            existing.password = account.password;
+            existing.group = account.group;
+            existing.fields = account.fields;
+        })
     }
 
     pub fn reorder(&self, user_ids: &[i64]) -> Result<(), String> {
@@ -887,5 +1090,254 @@ mod tests {
         assert_eq!(imported[0].user_id, 13579);
 
         cleanup_store_files(&store);
+    }
+
+    fn sample(user_id: i64, cookie: &str) -> Account {
+        Account::new(cookie.to_string(), format!("user{user_id}"), user_id)
+    }
+
+    fn cleanup(store: &AccountStore) {
+        let _ = fs::remove_file(&store.file_path);
+        let _ = atomic_file::remove_backup(&store.file_path);
+        vault_key::remove_key_file(&store.key_file_path());
+        let stem = store.file_path.file_stem().unwrap().to_string_lossy().into_owned();
+        for entry in fs::read_dir(std::env::temp_dir()).unwrap().flatten() {
+            if entry.file_name().to_string_lossy().starts_with(&format!("{stem}.replaced-")) {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    }
+
+    #[test]
+    fn adding_a_known_account_without_cookie_keeps_the_stored_one() {
+        let store = new_test_store("keep-cookie");
+        store.add(sample(1, "cookie")).unwrap();
+        store.add(sample(1, "")).unwrap();
+        assert_eq!(store.get_all().unwrap()[0].security_token, "cookie");
+        store.add(sample(1, "newer")).unwrap();
+        assert_eq!(store.get_all().unwrap()[0].security_token, "newer");
+        cleanup(&store);
+    }
+
+    #[test]
+    fn details_from_a_stale_copy_never_restore_an_old_cookie() {
+        let store = new_test_store("stale-copy");
+        store.add(sample(1, "old")).unwrap();
+        let mut stale = store.get_all().unwrap()[0].clone();
+        store.modify(1, |a| a.security_token = "rotated".into()).unwrap();
+        stale.alias = "Main".into();
+        store.update_details(stale).unwrap();
+        let account = store.get_all().unwrap()[0].clone();
+        assert_eq!((account.alias.as_str(), account.security_token.as_str()), ("Main", "rotated"));
+        cleanup(&store);
+    }
+
+    fn two_saves(name: &str, password: Option<&str>) -> AccountStore {
+        let store = new_test_store(name);
+        store.set_password(password).unwrap();
+        store.add(sample(1, "one")).unwrap();
+        store.add(sample(2, "two")).unwrap();
+        store
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_damaged_vault_offers_its_backup_and_is_never_replaced_silently() {
+        for damaged in [Vec::new(), vec![0u8; 400], b"half".to_vec()] {
+            let store = two_saves("damaged", None);
+            let full = fs::read(&store.file_path).unwrap();
+            let broken = if damaged == b"half" { full[..full.len() / 2].to_vec() } else { damaged };
+            fs::write(&store.file_path, &broken).unwrap();
+
+            let reopened = AccountStore::new(store.file_path.clone());
+            assert_eq!(reopened.needs_password(&[]), Ok(true));
+            assert_eq!(fs::read(&store.file_path).unwrap(), broken);
+            assert!(reopened.add(sample(9, "new")).is_err());
+            assert!(reopened.set_password(None).is_err());
+            assert_eq!(reopened.backup_offer(None, &[]).unwrap().unwrap().accounts, 1);
+            reopened.restore_backup(None, &[]).unwrap();
+            assert_eq!(reopened.get_all().unwrap().len(), 1);
+            cleanup(&reopened);
+        }
+    }
+
+    #[test]
+    fn a_damaged_password_vault_restores_with_its_password_only() {
+        let store = two_saves("damaged-password", Some("long enough"));
+        let full = fs::read(&store.file_path).unwrap();
+        fs::write(&store.file_path, &full[..full.len() / 2]).unwrap();
+        let reopened = AccountStore::new(store.file_path.clone());
+        assert!(reopened.load_with_password("long enough").is_err());
+        assert_eq!(reopened.backup_offer(None, &[]), Ok(None));
+        assert_eq!(reopened.backup_offer(Some("wrong one"), &[]), Ok(None));
+        reopened.restore_backup(Some("long enough"), &[]).unwrap();
+        assert_eq!(reopened.get_all().unwrap().len(), 1);
+        cleanup(&reopened);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_device_backup_never_opens_a_password_vault() {
+        let device = two_saves("device-copy", None);
+        let old = fs::read(&device.file_path).unwrap();
+        let store = two_saves("lock-kept", Some("long enough"));
+        fs::write(atomic_file::backup_path(&store.file_path), &old).unwrap();
+        fs::write(&store.file_path, b"").unwrap();
+        let reopened = AccountStore::new(store.file_path.clone());
+        assert_eq!(reopened.needs_password(&[]), Ok(true));
+        assert_eq!(reopened.backup_offer(None, &[]), Ok(None));
+        cleanup(&device);
+        cleanup(&reopened);
+    }
+
+    #[test]
+    fn a_failed_password_change_keeps_the_old_protection() {
+        let store = two_saves("failed-change", None);
+        let blocked = store.file_path.with_file_name(format!(
+            "{}.tmp",
+            store.file_path.file_name().unwrap().to_string_lossy()
+        ));
+        fs::create_dir(&blocked).unwrap();
+        assert!(store.set_password(Some("long enough")).is_err());
+        fs::remove_dir(&blocked).unwrap();
+        assert_eq!(store.is_user_locked(), Ok(false));
+        store.add(sample(3, "three")).unwrap();
+        let reopened = AccountStore::new(store.file_path.clone());
+        assert_eq!(reopened.needs_password(&[]), Ok(false));
+        assert_eq!(reopened.get_all().unwrap().len(), 3);
+        cleanup(&reopened);
+    }
+
+    #[test]
+    fn setting_a_password_leaves_no_openable_copy() {
+        let store = new_test_store("no-copy");
+        store.set_password(None).unwrap();
+        store.add(sample(1, "one")).unwrap();
+        store.add(sample(2, "two")).unwrap();
+        store.set_password(Some("long enough")).unwrap();
+        assert!(!atomic_file::backup_path(&store.file_path).exists());
+        assert!(!store.key_file_path().exists());
+        let reopened = AccountStore::new(store.file_path.clone());
+        assert_eq!(reopened.needs_password(&[]), Ok(true));
+        cleanup(&store);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn an_older_install_gets_a_key_backup_on_its_next_start() {
+        let store = two_saves("key-backup", None);
+        let key = store.key_file_path();
+        fs::remove_file(atomic_file::backup_path(&key)).unwrap();
+        let updated = AccountStore::new(store.file_path.clone());
+        assert_eq!(updated.needs_password(&[]), Ok(false));
+        fs::write(&key, vec![0u8; 200]).unwrap();
+        let reopened = AccountStore::new(store.file_path.clone());
+        assert_eq!(reopened.needs_password(&[]), Ok(false));
+        assert_eq!(reopened.get_all().unwrap().len(), 2);
+        cleanup(&reopened);
+    }
+
+    #[test]
+    fn a_new_list_without_setup_still_offers_its_backup() {
+        let store = new_test_store("start-over");
+        store.load().unwrap();
+        store.add(sample(1, "one")).unwrap();
+        store.add(sample(2, "two")).unwrap();
+        fs::write(&store.file_path, b"").unwrap();
+        let reopened = AccountStore::new(store.file_path.clone());
+        assert_eq!(reopened.needs_password(&[]), Ok(true));
+        assert_eq!(reopened.backup_offer(None, &[]).unwrap().unwrap().accounts, 1);
+        cleanup(&reopened);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_password_is_not_set_while_an_open_copy_cannot_be_removed() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let store = two_saves("held-copy", None);
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(atomic_file::backup_path(&store.file_path))
+            .unwrap();
+        assert!(store.set_password(Some("long enough")).is_err());
+        assert_eq!(store.is_user_locked(), Ok(false));
+        drop(held);
+        store.set_password(Some("long enough")).unwrap();
+        cleanup(&store);
+    }
+
+    #[test]
+    fn a_plain_file_is_never_kept_as_backup() {
+        let path = unique_test_path("plain");
+        crypto::init();
+        let plain = serde_json::to_vec(&vec![sample(1, "secret-cookie")]).unwrap();
+        fs::write(&path, plain).unwrap();
+        let store = AccountStore::new(path);
+        store.load().unwrap();
+        assert!(crypto::is_encrypted(&fs::read(&store.file_path).unwrap()));
+        assert!(!atomic_file::backup_path(&store.file_path).exists());
+        cleanup(&store);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn opening_a_copied_in_vault_keeps_the_previous_list() {
+        let foreign = two_saves("copied-in", Some("long enough"));
+        let store = two_saves("own-list", None);
+        fs::copy(&foreign.file_path, &store.file_path).unwrap();
+        let reopened = AccountStore::new(store.file_path.clone());
+        reopened.load_with_password("long enough").unwrap();
+        assert!(!atomic_file::backup_path(&store.file_path).exists());
+        let stem = store.file_path.file_stem().unwrap().to_string_lossy().into_owned();
+        let kept = fs::read_dir(std::env::temp_dir()).unwrap().flatten().any(|entry| {
+            entry.file_name().to_string_lossy().starts_with(&format!("{stem}.replaced-"))
+        });
+        assert!(kept);
+        cleanup(&foreign);
+        cleanup(&reopened);
+    }
+
+    #[test]
+    fn a_damaged_plain_file_is_kept_encrypted() {
+        let store = two_saves("plain-kept", None);
+        let damaged = b"[{\"SecurityToken\":\"secret-cookie\xff\"";
+        fs::write(&store.file_path, damaged).unwrap();
+        let reopened = AccountStore::new(store.file_path.clone());
+        assert_eq!(reopened.needs_password(&[]), Ok(true));
+        reopened.restore_backup(None, &[]).unwrap();
+        let stem = store.file_path.file_stem().unwrap().to_string_lossy().into_owned();
+        let kept: Vec<_> = fs::read_dir(std::env::temp_dir())
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(&format!("{stem}.replaced-")))
+            .collect();
+        assert_eq!(kept.len(), 1);
+        let copy = fs::read(kept[0].path()).unwrap();
+        let hash = reopened.password_hash.lock().unwrap().clone().unwrap();
+        assert_eq!(crypto::decrypt(&copy, &hash).unwrap(), damaged);
+        cleanup(&reopened);
+    }
+
+    #[test]
+    fn a_save_during_a_password_change_leaves_no_old_copy() {
+        let store = two_saves("password-race", None);
+        let backup = atomic_file::backup_path(&store.file_path);
+        assert!(backup.exists());
+        std::thread::scope(|scope| {
+            let accounts = store.accounts.lock().unwrap();
+            let save = scope.spawn(|| store.save());
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            let change = scope.spawn(|| store.set_password(Some("password123")));
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            drop(accounts);
+            save.join().unwrap().unwrap();
+            change.join().unwrap().unwrap();
+        });
+        if backup.exists() {
+            let copy = fs::read(&backup).unwrap();
+            assert!(crypto::decrypt(&copy, &crypto::hash_password("password123")).is_ok());
+        }
+        cleanup(&store);
     }
 }

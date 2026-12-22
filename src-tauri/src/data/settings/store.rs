@@ -1,13 +1,19 @@
 pub struct SettingsStore {
     ini: Mutex<IniFile>,
     file_path: PathBuf,
+    unreadable: bool,
 }
 
 impl SettingsStore {
     pub fn new(file_path: PathBuf) -> Self {
         let file_existed = file_path.exists();
+        let mut unreadable = false;
         let ini = if file_existed {
-            IniFile::load(&file_path)
+            IniFile::load(&file_path).unwrap_or_else(|e| {
+                eprintln!("Settings file could not be read, it will not be overwritten: {}", e);
+                unreadable = true;
+                IniFile::new()
+            })
         } else {
             IniFile::new()
         };
@@ -15,6 +21,7 @@ impl SettingsStore {
         let store = Self {
             ini: Mutex::new(ini),
             file_path,
+            unreadable,
         };
 
         store.apply_defaults(file_existed);
@@ -355,6 +362,9 @@ impl SettingsStore {
 
     pub fn save(&self) -> Result<(), String> {
         let ini = self.ini.lock().map_err(|e| e.to_string())?;
+        if self.unreadable {
+            return Err("RAMSettings.ini could not be read at startup, so it is left untouched. Restart RAM".into());
+        }
         ini.save(&self.file_path)
     }
 

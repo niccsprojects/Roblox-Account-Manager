@@ -207,7 +207,7 @@ impl ScriptStore {
         let scripts = self.scripts.lock().map_err(|e| e.to_string())?;
         let bytes = serde_json::to_vec_pretty(&*scripts)
             .map_err(|e| format!("Failed to serialize scripts: {}", e))?;
-        fs::write(&self.file_path, bytes)
+        crate::data::atomic_file::write(&self.file_path, &bytes)
             .map_err(|e| format!("Failed to write scripts file: {}", e))?;
         Ok(())
     }

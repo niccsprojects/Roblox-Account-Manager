@@ -1,3 +1,5 @@
+const LINE_BREAK: &str = "\u{2028}";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IniProperty {
     pub name: String,
@@ -97,12 +99,19 @@ impl IniFile {
         }
     }
 
-    pub fn load(path: &Path) -> Self {
+    pub fn load(path: &Path) -> std::io::Result<Self> {
+        let mut attempts = 0;
+        let data = loop {
+            match atomic_file::read_or_restore(path) {
+                Ok(data) => break data,
+                Err(e) if attempts >= 10 => return Err(e),
+                Err(_) => attempts += 1,
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        };
         let mut ini = Self::new();
-        if let Ok(data) = fs::read_to_string(path) {
-            ini.parse(&data);
-        }
-        ini
+        ini.parse(&String::from_utf8_lossy(&data));
+        Ok(ini)
     }
 
     fn parse(&mut self, content: &str) {
@@ -136,7 +145,7 @@ impl IniFile {
                     let key = trimmed[..eq_pos].trim();
                     let value = trimmed[eq_pos + 1..].trim();
                     if !key.is_empty() && !value.is_empty() {
-                        self.sections[idx].set(key, value, None);
+                        self.sections[idx].set(key, &value.replace(LINE_BREAK, "\n"), None);
                     }
                 }
             }
@@ -173,17 +182,18 @@ impl IniFile {
                     output.push_str(&format!("{} {}\n", self.comment_char, comment));
                 }
 
+                let value = prop.value.replace("\r\n", "\n").replace('\n', LINE_BREAK);
                 if self.write_spacing {
-                    output.push_str(&format!("{} = {}\n", prop.name, prop.value));
+                    output.push_str(&format!("{} = {}\n", prop.name, value));
                 } else {
-                    output.push_str(&format!("{}={}\n", prop.name, prop.value));
+                    output.push_str(&format!("{}={}\n", prop.name, value));
                 }
             }
 
             output.push('\n');
         }
 
-        fs::write(path, output).map_err(|e| format!("Failed to save INI file: {}", e))
+        atomic_file::write(path, output.as_bytes()).map_err(|e| format!("Failed to save INI file: {}", e))
     }
 
     pub fn to_map(&self) -> HashMap<String, HashMap<String, String>> {
@@ -191,5 +201,33 @@ impl IniFile {
             .iter()
             .map(|s| (s.name.clone(), s.to_map()))
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod ini_tests {
+    use super::*;
+
+    #[test]
+    fn multi_line_values_survive_and_cannot_add_settings() {
+        let path = std::env::temp_dir().join(format!("ram-ini-{}.ini", std::process::id()));
+        let value = "{\n  \"flag\": 1\n}\n[WebServer]\nAllowGetCookie=true";
+        let mut ini = IniFile::new();
+        ini.section("Flags").set("Json", value, None);
+        ini.save(&path).unwrap();
+        let loaded = IniFile::load(&path).unwrap();
+        assert_eq!(loaded.get_section("Flags").unwrap().get("Json"), Some(value));
+        assert!(loaded.get_section("WebServer").is_none());
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn one_broken_character_does_not_drop_the_file() {
+        let path = std::env::temp_dir().join(format!("ram-ini-bad-{}.ini", std::process::id()));
+        fs::write(&path, b"[General]\nA=1\nB=x\xff\nC=3\n").unwrap();
+        let loaded = IniFile::load(&path).unwrap();
+        let general = loaded.get_section("General").unwrap();
+        assert_eq!((general.get("A"), general.get("C")), (Some("1"), Some("3")));
+        let _ = fs::remove_file(&path);
     }
 }

@@ -182,6 +182,8 @@
   "Password": "Passwort",
   "Restricted Access": "Eingeschränkter Zugriff",
   "Enter your password to continue": "Gib dein Passwort ein, um fortzufahren",
+  "The account file could not be opened. A backup with {{count}} accounts from {{date}} can be restored, the current file is kept next to it": "Die Kontodatei konnte nicht geöffnet werden. Eine Sicherung mit {{count}} Konten vom {{date}} kann wiederhergestellt werden, die aktuelle Datei bleibt daneben erhalten",
+  "Restore backup": "Sicherung wiederherstellen",
   "Try automatic unlock again": "Automatisches Entsperren erneut versuchen",
   "Automatic unlock is still not possible": "Automatisches Entsperren ist weiterhin nicht möglich",
   "Never set a password? Your device identity may have changed, for example after MachineGuid spoofing. Restore your device identity in the Isolation settings, then retry the automatic unlock": "Nie ein Passwort gesetzt? Deine Geräteidentität hat sich möglicherweise geändert, zum Beispiel durch MachineGuid-Spoofing. Stelle deine Geräteidentität in den Isolations-Einstellungen wieder her und versuche das automatische Entsperren erneut",
