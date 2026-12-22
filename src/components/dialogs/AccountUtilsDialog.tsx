@@ -109,6 +109,9 @@ export function AccountUtilsDialog({ open, onClose }: { open: boolean; onClose: 
         }
       } catch {}
     })();
+    return () => {
+      void store.loadAccounts().catch(() => {});
+    };
   }, [open, account?.UserID]);
 
   if (!account) return null;
