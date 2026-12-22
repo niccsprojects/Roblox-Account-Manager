@@ -69,12 +69,23 @@ pub fn build_launch_url(
 }
 
 pub fn launch_url(url: &str) -> Result<(), String> {
-    std::process::Command::new("cmd")
-        .args(["/C", "start", "", url])
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn()
-        .map_err(|e| format!("Failed to launch: {}", e))?;
-    Ok(())
+    let verb = encode_wide("open");
+    let target = encode_wide(url);
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            target.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            1,
+        )
+    };
+    if result as usize > 32 {
+        Ok(())
+    } else {
+        Err(format!("Failed to launch: shell error {}", result as usize))
+    }
 }
 
 pub fn launch_old_join(
