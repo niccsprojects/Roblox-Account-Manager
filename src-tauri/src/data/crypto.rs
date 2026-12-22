@@ -233,13 +233,35 @@ pub fn decrypt(encrypted: &[u8], password_hash: &[u8]) -> Result<Vec<u8>, Crypto
     secretbox::open(ciphertext, &nonce, &key).map_err(|_| CryptoError::DecryptionFailed)
 }
 
+struct SessionKey {
+    password_hash: Vec<u8>,
+    salt: argon2i13::Salt,
+    key: secretbox::Key,
+}
+
+static SESSION_KEY: std::sync::Mutex<Option<SessionKey>> = std::sync::Mutex::new(None);
+
+fn session_key(password_hash: &[u8]) -> Result<(argon2i13::Salt, secretbox::Key), CryptoError> {
+    let mut cached = SESSION_KEY.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(session) = cached.as_ref().filter(|s| s.password_hash == password_hash) {
+        return Ok((session.salt, session.key.clone()));
+    }
+    let salt = argon2i13::gen_salt();
+    let key = derive_key(password_hash, salt.as_ref())?;
+    *cached = Some(SessionKey {
+        password_hash: password_hash.to_vec(),
+        salt,
+        key: key.clone(),
+    });
+    Ok((salt, key))
+}
+
 pub fn encrypt(content: &str, password_hash: &[u8]) -> Result<Vec<u8>, CryptoError> {
     if content.is_empty() {
         return Err(CryptoError::InvalidData);
     }
 
-    let salt = argon2i13::gen_salt();
-    let key = derive_key(password_hash, salt.as_ref())?;
+    let (salt, key) = session_key(password_hash)?;
     let nonce = secretbox::gen_nonce();
     let ciphertext = secretbox::seal(content.as_bytes(), &nonce, &key);
 

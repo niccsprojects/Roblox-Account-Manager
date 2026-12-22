@@ -31,6 +31,9 @@ pub fn find_main_window(target_pid: u32) -> Option<HWND> {
 
 pub fn get_window_position(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
     unsafe {
+        if IsIconic(hwnd) != 0 {
+            return None;
+        }
         let mut rect: RECT = std::mem::zeroed();
         if GetWindowRect(hwnd, &mut rect) != 0 {
             Some((

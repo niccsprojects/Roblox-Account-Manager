@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::data::crypto;
+use crate::data::{atomic_file, crypto};
 
 pub const MASTER_KEY_LEN: usize = 32;
 
@@ -48,6 +48,15 @@ pub fn generate_master_key() -> Vec<u8> {
 }
 
 pub fn load_master_key(key_path: &Path, extra_device_hashes: &[Vec<u8>]) -> Option<Vec<u8>> {
+    read_master_key(key_path, extra_device_hashes).or_else(|| {
+        key_path
+            .exists()
+            .then(|| read_master_key(&atomic_file::backup_path(key_path), extra_device_hashes))
+            .flatten()
+    })
+}
+
+fn read_master_key(key_path: &Path, extra_device_hashes: &[Vec<u8>]) -> Option<Vec<u8>> {
     let data = fs::read(key_path).ok()?;
     let file: KeyFile = serde_json::from_slice(&data).ok()?;
 
@@ -95,7 +104,7 @@ pub fn store_master_key(
 
     let json = serde_json::to_string(&file)
         .map_err(|e| format!("Failed to serialize key file: {}", e))?;
-    fs::write(key_path, json).map_err(|e| format!("Failed to write key file: {}", e))?;
+    atomic_file::write(key_path, json.as_bytes()).map_err(|e| format!("Failed to write key file: {}", e))?;
     Ok(())
 }
 
@@ -103,6 +112,7 @@ pub fn remove_key_file(key_path: &Path) {
     if key_path.exists() {
         let _ = fs::remove_file(key_path);
     }
+    atomic_file::remove_backup(key_path);
 }
 
 #[cfg(target_os = "windows")]

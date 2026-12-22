@@ -146,7 +146,7 @@ impl ThemeStore {
     }
 
     fn load_from_file(path: &Path) -> ThemeData {
-        let ini = IniFile::load(path);
+        let ini = IniFile::load(path).unwrap_or_else(|_| IniFile::new());
         let mut data = ThemeData::default();
 
         let section = ini

@@ -78,11 +78,12 @@ fn versions_prune_missing(
             settings.set("Versions", "DefaultVersion", "")?;
         }
 
-        let mut snapshot = accounts.get_all()?;
-        for account in snapshot.iter_mut() {
+        let snapshot = accounts.get_all()?;
+        for account in snapshot.iter() {
             if account.fields.get("RobloxVersion") == Some(&version_id) {
-                account.fields.remove("RobloxVersion");
-                accounts.update(account.clone())?;
+                accounts.modify(account.user_id, |a| {
+                    a.fields.remove("RobloxVersion");
+                })?;
             }
         }
     }
@@ -176,18 +177,16 @@ fn versions_uninstall(
         let _ = settings.set("Versions", "DefaultVersion", "");
     }
 
-    let mut updated = false;
-    let mut snapshot = accounts.get_all()?;
-    for account in snapshot.iter_mut() {
+    let snapshot = accounts.get_all()?;
+    for account in snapshot.iter() {
         if let Some(value) = account.fields.get("RobloxVersion") {
             if value == &version_id {
-                account.fields.remove("RobloxVersion");
-                updated = true;
-                accounts.update(account.clone())?;
+                accounts.modify(account.user_id, |a| {
+                    a.fields.remove("RobloxVersion");
+                })?;
             }
         }
     }
-    let _ = updated;
     Ok(())
 }
 
@@ -206,20 +205,18 @@ fn versions_set_account_override(
     user_id: i64,
     version_id: Option<String>,
 ) -> Result<(), String> {
-    let snapshot = accounts.get_all()?;
-    let Some(mut account) = snapshot.into_iter().find(|a| a.user_id == user_id) else {
-        return Err("Account not found".into());
-    };
-    match version_id.map(|v| v.trim().to_string()) {
-        Some(v) if !v.is_empty() => {
-            account.fields.insert("RobloxVersion".to_string(), v);
-        }
-        _ => {
-            account.fields.remove("RobloxVersion");
-        }
+    let version = version_id.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    let found = accounts.modify(user_id, |account| {
+        match version {
+            Some(v) => account.fields.insert("RobloxVersion".to_string(), v),
+            None => account.fields.remove("RobloxVersion"),
+        };
+    })?;
+    if found {
+        Ok(())
+    } else {
+        Err("Account not found".into())
     }
-    accounts.update(account)?;
-    Ok(())
 }
 
 #[tauri::command]

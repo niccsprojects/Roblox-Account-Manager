@@ -251,7 +251,7 @@ async fn start_watcher(
                                 let mut persisted = false;
                                 let store = app_handle.state::<AccountStore>();
                                 if let Ok(accounts) = store.get_all() {
-                                    if let Some(mut account) =
+                                    if let Some(account) =
                                         accounts.into_iter().find(|a| a.user_id == inst.user_id)
                                     {
                                         let x = position.0.to_string();
@@ -281,11 +281,13 @@ async fn start_watcher(
                                                 == Some(h.as_str());
 
                                         if !unchanged {
-                                            account.fields.insert("Window_Position_X".into(), x);
-                                            account.fields.insert("Window_Position_Y".into(), y);
-                                            account.fields.insert("Window_Width".into(), w);
-                                            account.fields.insert("Window_Height".into(), h);
-                                            if store.update(account).is_ok() {
+                                            let saved = store.modify(inst.user_id, |account| {
+                                                account.fields.insert("Window_Position_X".into(), x);
+                                                account.fields.insert("Window_Position_Y".into(), y);
+                                                account.fields.insert("Window_Width".into(), w);
+                                                account.fields.insert("Window_Height".into(), h);
+                                            });
+                                            if saved.is_ok() {
                                                 persisted = true;
                                             }
                                         } else {

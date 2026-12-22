@@ -834,9 +834,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   async function refreshCookie(userId: number): Promise<boolean> {
-    const ok = await invoke<boolean>("refresh_cookie", { userId });
-    await loadAccounts();
-    return ok;
+    try {
+      return await invoke<boolean>("refresh_cookie", { userId });
+    } finally {
+      await loadAccounts();
+    }
   }
 
   async function moveToGroup(userIds: number[], group: string) {
@@ -2416,7 +2418,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const daysSinceRefresh =
           (now - new Date(account.LastAttemptedRefresh).getTime()) / 86400000;
         if (daysSinceRefresh < 7) continue;
-        await refreshCookie(account.UserID);
+        await refreshCookie(account.UserID).catch(() => {});
         await new Promise((r) => setTimeout(r, 5000));
       }
     }, 5 * 60 * 1000);
