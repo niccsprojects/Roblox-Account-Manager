@@ -22,7 +22,7 @@ import type {
 } from "./types";
 import { parseGroupName } from "./types";
 import { applyThemeCssVariables, normalizeTheme, DEFAULT_THEME } from "./theme";
-import i18n, { normalizeLanguage } from "./i18n";
+import i18n, { setLanguage } from "./i18n";
 import { tr } from "./i18n/text";
 import {
   type UpdaterReleaseChannel,
@@ -1786,7 +1786,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try {
       const s = await invoke<Record<string, Record<string, string>>>("get_all_settings");
       setSettings(s);
-      void i18n.changeLanguage(normalizeLanguage(s?.General?.Language));
+      void setLanguage(s?.General?.Language);
       try {
         const capabilities = await invoke<PlatformCapabilities>("get_platform_capabilities");
         setPlatformCapabilities(capabilities);
@@ -1978,7 +1978,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           setPlatformCapabilities(capabilities);
         } catch {
         }
-        void i18n.changeLanguage(normalizeLanguage(s?.General?.Language));
+        await setLanguage(s?.General?.Language);
         if (s?.General?.HideUsernames === "true") setHideUsernamesState(true);
         if (s?.General?.ShuffleJobId === "true") setShuffleJobId(true);
         if (s?.General?.SavedPlaceId) _setPlaceId(s.General.SavedPlaceId);
@@ -2008,7 +2008,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [applyThemePreview, refreshEncryptionState]);
 
   useEffect(() => {
-    void i18n.changeLanguage(normalizeLanguage(settings?.General?.Language));
+    void setLanguage(settings?.General?.Language);
   }, [settings?.General?.Language]);
 
   useEffect(() => {

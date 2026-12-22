@@ -1,7 +1,6 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import enCommon from "../locales/en/common.json";
-import deCommon from "../locales/de/common.json";
 
 export const SUPPORTED_LANGUAGES = ["en", "de"] as const;
 export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number];
@@ -19,7 +18,6 @@ void i18n
   .init({
     resources: {
       en: { translation: enCommon },
-      de: { translation: deCommon },
     },
     lng: DEFAULT_LANGUAGE,
     fallbackLng: DEFAULT_LANGUAGE,
@@ -37,5 +35,14 @@ void i18n
       useSuspense: false,
     },
   });
+
+export async function setLanguage(input?: string | null): Promise<void> {
+  const language = normalizeLanguage(input);
+  if (language === "de" && !i18n.hasResourceBundle("de", "translation")) {
+    const { default: de } = await import("../locales/de/common.json");
+    i18n.addResourceBundle("de", "translation", de);
+  }
+  await i18n.changeLanguage(language);
+}
 
 export default i18n;

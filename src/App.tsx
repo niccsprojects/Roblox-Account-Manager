@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
 import { StoreProvider, useStore } from "./store";
 import { PromptProvider } from "./hooks/usePrompt";
 import { PasswordScreen } from "./components/layout/PasswordScreen";
@@ -12,26 +12,33 @@ import { AccountList } from "./components/accounts/AccountList";
 import { ContextMenu } from "./components/menus/ContextMenu";
 import { DetailSidebar } from "./components/accounts/DetailSidebar";
 import { StatusBar } from "./components/layout/StatusBar";
-import { SettingsDialog } from "./components/settings/SettingsDialog";
-import { ServerListDialog } from "./components/server-list/ServerListDialog";
-import { ImportDialog } from "./components/dialogs/ImportDialog";
-import { AccountFieldsDialog } from "./components/dialogs/AccountFieldsDialog";
-import { AccountUtilsDialog } from "./components/dialogs/AccountUtilsDialog";
-import { MissingAssetsDialog } from "./components/dialogs/MissingAssetsDialog";
-import { ThemeEditorDialog } from "./components/dialogs/ThemeEditorDialog";
-import { UpdateDialog } from "./components/dialogs/UpdateDialog";
-import { NexusDialog } from "./components/dialogs/NexusDialog";
-import { BottingDialog } from "./components/dialogs/BottingDialog";
-import { GeneratorDialog } from "./components/dialogs/GeneratorDialog";
-import { AfkDialog } from "./components/dialogs/AfkDialog";
-import { VersionsDialog } from "./components/dialogs/VersionsDialog";
-import { InstalledBrowserNoticeDialog } from "./components/dialogs/InstalledBrowserNoticeDialog";
 import { IsolationProgressOverlay } from "./components/IsolationProgressOverlay";
-import { ScriptsDialog } from "./components/dialogs/ScriptsDialog";
 import { useTr } from "./i18n/text";
 import { Toasts } from "./components/ui/Toasts";
 import { Modal, ModalTitle } from "./components/ui/Modal";
 import { ENABLE_NEXUS } from "./featureFlags";
+
+const SettingsDialog = lazy(() => import("./components/settings/SettingsDialog").then((m) => ({ default: m.SettingsDialog })));
+const ServerListDialog = lazy(() => import("./components/server-list/ServerListDialog").then((m) => ({ default: m.ServerListDialog })));
+const ImportDialog = lazy(() => import("./components/dialogs/ImportDialog").then((m) => ({ default: m.ImportDialog })));
+const AccountFieldsDialog = lazy(() => import("./components/dialogs/AccountFieldsDialog").then((m) => ({ default: m.AccountFieldsDialog })));
+const AccountUtilsDialog = lazy(() => import("./components/dialogs/AccountUtilsDialog").then((m) => ({ default: m.AccountUtilsDialog })));
+const MissingAssetsDialog = lazy(() => import("./components/dialogs/MissingAssetsDialog").then((m) => ({ default: m.MissingAssetsDialog })));
+const ThemeEditorDialog = lazy(() => import("./components/dialogs/ThemeEditorDialog").then((m) => ({ default: m.ThemeEditorDialog })));
+const UpdateDialog = lazy(() => import("./components/dialogs/UpdateDialog").then((m) => ({ default: m.UpdateDialog })));
+const NexusDialog = ENABLE_NEXUS ? lazy(() => import("./components/dialogs/NexusDialog").then((m) => ({ default: m.NexusDialog }))) : null;
+const BottingDialog = lazy(() => import("./components/dialogs/BottingDialog").then((m) => ({ default: m.BottingDialog })));
+const GeneratorDialog = lazy(() => import("./components/dialogs/GeneratorDialog").then((m) => ({ default: m.GeneratorDialog })));
+const AfkDialog = lazy(() => import("./components/dialogs/AfkDialog").then((m) => ({ default: m.AfkDialog })));
+const VersionsDialog = lazy(() => import("./components/dialogs/VersionsDialog").then((m) => ({ default: m.VersionsDialog })));
+const InstalledBrowserNoticeDialog = lazy(() => import("./components/dialogs/InstalledBrowserNoticeDialog").then((m) => ({ default: m.InstalledBrowserNoticeDialog })));
+const ScriptsDialog = lazy(() => import("./components/dialogs/ScriptsDialog").then((m) => ({ default: m.ScriptsDialog })));
+
+function OnFirstOpen({ open, children }: { open: boolean; children: ReactNode }) {
+  const opened = useRef(false);
+  if (open) opened.current = true;
+  return opened.current ? <Suspense fallback={null}>{children}</Suspense> : null;
+}
 
 function AppContent() {
   const t = useTr();
@@ -123,85 +130,115 @@ function AppContent() {
 
       <Toasts />
 
-      <SettingsDialog
-        open={store.settingsOpen}
-        onClose={() => store.setSettingsOpen(false)}
-        onSettingsChanged={store.reloadSettings}
-        onRequestEncryptionSetup={() => {
-          store.setSettingsOpen(false);
-          store.openEncryptionSetupFromSettings();
-        }}
-      />
+      <OnFirstOpen open={store.settingsOpen}>
+        <SettingsDialog
+          open={store.settingsOpen}
+          onClose={() => store.setSettingsOpen(false)}
+          onSettingsChanged={store.reloadSettings}
+          onRequestEncryptionSetup={() => {
+            store.setSettingsOpen(false);
+            store.openEncryptionSetupFromSettings();
+          }}
+        />
+      </OnFirstOpen>
 
-      <ServerListDialog
-        open={store.serverListOpen}
-        onClose={() => store.setServerListOpen(false)}
-      />
+      <OnFirstOpen open={store.serverListOpen}>
+        <ServerListDialog
+          open={store.serverListOpen}
+          onClose={() => store.setServerListOpen(false)}
+        />
+      </OnFirstOpen>
 
-      <ImportDialog
-        open={store.importDialogOpen}
-        onClose={() => store.setImportDialogOpen(false)}
-        defaultTab={store.importDialogTab}
-      />
+      <OnFirstOpen open={store.importDialogOpen}>
+        <ImportDialog
+          open={store.importDialogOpen}
+          onClose={() => store.setImportDialogOpen(false)}
+          defaultTab={store.importDialogTab}
+        />
+      </OnFirstOpen>
 
-      <AccountFieldsDialog
-        open={store.accountFieldsOpen}
-        onClose={() => store.setAccountFieldsOpen(false)}
-      />
+      <OnFirstOpen open={store.accountFieldsOpen}>
+        <AccountFieldsDialog
+          open={store.accountFieldsOpen}
+          onClose={() => store.setAccountFieldsOpen(false)}
+        />
+      </OnFirstOpen>
 
-      <AccountUtilsDialog
-        open={store.accountUtilsOpen}
-        onClose={() => store.setAccountUtilsOpen(false)}
-      />
+      <OnFirstOpen open={store.accountUtilsOpen}>
+        <AccountUtilsDialog
+          open={store.accountUtilsOpen}
+          onClose={() => store.setAccountUtilsOpen(false)}
+        />
+      </OnFirstOpen>
 
-      <MissingAssetsDialog />
+      <OnFirstOpen open={!!store.missingAssets}>
+        <MissingAssetsDialog />
+      </OnFirstOpen>
 
-      <ThemeEditorDialog
-        open={store.themeEditorOpen}
-        onClose={() => store.setThemeEditorOpen(false)}
-      />
+      <OnFirstOpen open={store.themeEditorOpen}>
+        <ThemeEditorDialog
+          open={store.themeEditorOpen}
+          onClose={() => store.setThemeEditorOpen(false)}
+        />
+      </OnFirstOpen>
 
-      <BottingDialog
-        open={store.bottingDialogOpen}
-        onClose={() => store.setBottingDialogOpen(false)}
-      />
+      <OnFirstOpen open={store.bottingDialogOpen}>
+        <BottingDialog
+          open={store.bottingDialogOpen}
+          onClose={() => store.setBottingDialogOpen(false)}
+        />
+      </OnFirstOpen>
 
-      <GeneratorDialog
-        open={store.generatorDialogOpen}
-        onClose={() => store.setGeneratorDialogOpen(false)}
-      />
+      <OnFirstOpen open={store.generatorDialogOpen}>
+        <GeneratorDialog
+          open={store.generatorDialogOpen}
+          onClose={() => store.setGeneratorDialogOpen(false)}
+        />
+      </OnFirstOpen>
 
-      <AfkDialog
-        open={store.afkDialogOpen}
-        onClose={() => store.setAfkDialogOpen(false)}
-      />
+      <OnFirstOpen open={store.afkDialogOpen}>
+        <AfkDialog
+          open={store.afkDialogOpen}
+          onClose={() => store.setAfkDialogOpen(false)}
+        />
+      </OnFirstOpen>
 
-      <VersionsDialog
-        open={store.versionsDialogOpen}
-        onClose={() => store.setVersionsDialogOpen(false)}
-      />
-      <InstalledBrowserNoticeDialog
-        browserName={store.browserNotice?.browserName ?? null}
-        onContinue={() => void store.resolveBrowserNotice(false)}
-        onUseBundled={() => void store.resolveBrowserNotice(true)}
-        onClose={() => store.setBrowserNotice(null)}
-      />
+      <OnFirstOpen open={store.versionsDialogOpen}>
+        <VersionsDialog
+          open={store.versionsDialogOpen}
+          onClose={() => store.setVersionsDialogOpen(false)}
+        />
+      </OnFirstOpen>
+      <OnFirstOpen open={!!store.browserNotice}>
+        <InstalledBrowserNoticeDialog
+          browserName={store.browserNotice?.browserName ?? null}
+          onContinue={() => void store.resolveBrowserNotice(false)}
+          onUseBundled={() => void store.resolveBrowserNotice(true)}
+          onClose={() => store.setBrowserNotice(null)}
+        />
+      </OnFirstOpen>
 
       <IsolationProgressOverlay />
 
-      {ENABLE_NEXUS && (
-        <NexusDialog
-          open={store.nexusOpen}
-          onClose={() => store.setNexusOpen(false)}
-        />
+      {NexusDialog && (
+        <OnFirstOpen open={store.nexusOpen}>
+          <NexusDialog
+            open={store.nexusOpen}
+            onClose={() => store.setNexusOpen(false)}
+          />
+        </OnFirstOpen>
       )}
 
-      <ScriptsDialog
-        open={store.scriptsOpen}
-        onClose={() => store.setScriptsOpen(false)}
-      />
+      <Suspense fallback={null}>
+        <ScriptsDialog
+          open={store.scriptsOpen}
+          onClose={() => store.setScriptsOpen(false)}
+        />
+      </Suspense>
 
-      <UpdateDialog />
+      <OnFirstOpen open={store.updateDialogOpen}>
+        <UpdateDialog />
+      </OnFirstOpen>
 
       <Modal
         open={!!store.modal}
