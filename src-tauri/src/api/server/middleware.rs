@@ -1,3 +1,40 @@
+fn has_trusted_source(headers: &axum::http::HeaderMap) -> bool {
+    let machine_name = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .ok();
+    let all = |name: &str, accept: &dyn Fn(&str) -> bool| {
+        headers
+            .get_all(name)
+            .iter()
+            .all(|value| value.to_str().is_ok_and(accept))
+    };
+    all("host", &|host| {
+        crate::request_origin::is_known_host(host, machine_name.as_deref())
+    }) && all("origin", &crate::request_origin::is_local_origin)
+}
+
+fn password_accepted(password: &str, always_required: bool, provided: Option<&str>) -> bool {
+    if password.is_empty() {
+        return !always_required;
+    }
+    password.len() >= 6 && provided == Some(password)
+}
+
+fn password_from_query(query: &str) -> Option<String> {
+    query.split('&').find_map(|entry| {
+        let (key, value) = entry.split_once('=').unwrap_or((entry, ""));
+        if !key.eq_ignore_ascii_case("password") {
+            return None;
+        }
+        let raw = value.replace('+', " ");
+        Some(
+            urlencoding::decode(&raw)
+                .map(|v| v.into_owned())
+                .unwrap_or(raw),
+        )
+    })
+}
+
 async fn external_check(
     Extension(state): Extension<AppState>,
     req: Request,
@@ -18,30 +55,21 @@ async fn external_check(
         }
     }
 
-    if !is_running && state.settings.get_bool("WebServer", "EveryRequestRequiresPassword") {
-        let ws_password = state.settings.get_string("WebServer", "Password");
-        let provided_password = req
-            .uri()
-            .query()
-            .and_then(|query| {
-                query.split('&').find_map(|entry| {
-                    let mut parts = entry.splitn(2, '=');
-                    let key = parts.next().unwrap_or_default();
-                    if !key.eq_ignore_ascii_case("password") {
-                        return None;
-                    }
-                    let raw = parts.next().unwrap_or_default().replace('+', " ");
-                    Some(urlencoding::decode(&raw).map(|v| v.into_owned()).unwrap_or(raw))
-                })
-            });
+    if !has_trusted_source(req.headers()) {
+        return reply(403, "Requests from this host or origin are not allowed", is_v2);
+    }
 
-        if ws_password.len() < 6 || provided_password.as_deref() != Some(ws_password.as_str()) {
-            return reply(
-                401,
-                "Invalid Password, make sure your password contains 6 or more characters",
-                is_v2,
-            );
-        }
+    let password = state.settings.get_string("WebServer", "Password");
+    let always_required = state
+        .settings
+        .get_bool("WebServer", "EveryRequestRequiresPassword");
+    let provided = password_from_query(req.uri().query().unwrap_or_default());
+    if !is_running && !password_accepted(&password, always_required, provided.as_deref()) {
+        return reply(
+            401,
+            "Invalid Password, make sure your password contains 6 or more characters",
+            is_v2,
+        );
     }
 
     next.run(req).await

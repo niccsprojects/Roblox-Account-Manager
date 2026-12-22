@@ -6,6 +6,8 @@ mod data;
 #[cfg(feature = "nexus")]
 mod nexus;
 mod platform;
+#[cfg(any(feature = "nexus", feature = "webserver"))]
+mod request_origin;
 #[cfg(target_os = "windows")]
 mod webview_recovery;
 

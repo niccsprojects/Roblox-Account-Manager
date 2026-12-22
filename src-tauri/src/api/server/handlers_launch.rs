@@ -7,7 +7,7 @@ async fn handle_launch_account(
         return reply(401, "AllowLaunchAccount is disabled", v2);
     }
 
-    if !check_password(&state, &params.password) {
+    if !has_password(&state) {
         return reply(401, "Invalid password", v2);
     }
 
@@ -157,7 +157,7 @@ async fn handle_follow_user(
         return reply(401, "AllowLaunchAccount is disabled", v2);
     }
 
-    if !check_password(&state, &params.password) {
+    if !has_password(&state) {
         return reply(401, "Invalid password", v2);
     }
 
@@ -277,6 +277,10 @@ async fn handle_set_server(
     Query(params): Query<AccountQuery>,
     v2: bool,
 ) -> Response {
+    if !state.settings.get_bool("WebServer", "AllowLaunchAccount") {
+        return reply(401, "AllowLaunchAccount is disabled", v2);
+    }
+
     let identifier = match params.account {
         Some(ref a) if !a.is_empty() => a,
         _ => return reply(400, "Missing Account parameter", v2),
@@ -313,6 +317,10 @@ async fn handle_set_recommended_server(
     Query(params): Query<AccountQuery>,
     v2: bool,
 ) -> Response {
+    if !state.settings.get_bool("WebServer", "AllowLaunchAccount") {
+        return reply(401, "AllowLaunchAccount is disabled", v2);
+    }
+
     let identifier = match params.account {
         Some(ref a) if !a.is_empty() => a,
         _ => return reply(400, "Missing Account parameter", v2),

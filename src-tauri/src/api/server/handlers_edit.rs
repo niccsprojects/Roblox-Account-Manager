@@ -7,7 +7,7 @@ async fn handle_get_alias(
         return reply(401, "AllowGetAccounts is disabled", v2);
     }
 
-    if !check_password(&state, &params.password) {
+    if !has_password(&state) {
         return reply(401, "Invalid password", v2);
     }
 
@@ -36,7 +36,7 @@ async fn handle_get_description(
         return reply(401, "AllowGetAccounts is disabled", v2);
     }
 
-    if !check_password(&state, &params.password) {
+    if !has_password(&state) {
         return reply(401, "Invalid password", v2);
     }
 
@@ -65,7 +65,7 @@ async fn handle_get_field(
         return reply(401, "AllowGetAccounts is disabled", v2);
     }
 
-    if !check_password(&state, &params.password) {
+    if !has_password(&state) {
         return reply(401, "Invalid password", v2);
     }
 
@@ -284,6 +284,10 @@ async fn handle_set_avatar(
     body: String,
     v2: bool,
 ) -> Response {
+    if !state.settings.get_bool("WebServer", "AllowAccountEditing") {
+        return reply(401, "AllowAccountEditing is disabled", v2);
+    }
+
     let identifier = match params.account {
         Some(ref a) if !a.is_empty() => a,
         _ => return reply(400, "Missing Account parameter", v2),
@@ -315,6 +319,10 @@ async fn handle_block_user(
     Query(params): Query<AccountQuery>,
     v2: bool,
 ) -> Response {
+    if !state.settings.get_bool("WebServer", "AllowAccountEditing") {
+        return reply(401, "AllowAccountEditing is disabled", v2);
+    }
+
     let identifier = match params.account {
         Some(ref a) if !a.is_empty() => a,
         _ => return reply(400, "Missing Account parameter", v2),
@@ -346,6 +354,10 @@ async fn handle_unblock_user(
     Query(params): Query<AccountQuery>,
     v2: bool,
 ) -> Response {
+    if !state.settings.get_bool("WebServer", "AllowAccountEditing") {
+        return reply(401, "AllowAccountEditing is disabled", v2);
+    }
+
     let identifier = match params.account {
         Some(ref a) if !a.is_empty() => a,
         _ => return reply(400, "Missing Account parameter", v2),
@@ -377,6 +389,10 @@ async fn handle_get_blocked_list(
     Query(params): Query<AccountQuery>,
     v2: bool,
 ) -> Response {
+    if !state.settings.get_bool("WebServer", "AllowGetAccounts") {
+        return reply(401, "AllowGetAccounts is disabled", v2);
+    }
+
     let identifier = match params.account {
         Some(ref a) if !a.is_empty() => a,
         _ => return reply(400, "Missing Account parameter", v2),
@@ -422,6 +438,10 @@ async fn handle_unblock_everyone(
     Query(params): Query<AccountQuery>,
     v2: bool,
 ) -> Response {
+    if !state.settings.get_bool("WebServer", "AllowAccountEditing") {
+        return reply(401, "AllowAccountEditing is disabled", v2);
+    }
+
     let identifier = match params.account {
         Some(ref a) if !a.is_empty() => a,
         _ => return reply(400, "Missing Account parameter", v2),
@@ -443,23 +463,6 @@ async fn handle_unblock_everyone(
     }
 }
 
-fn check_password(state: &AppState, password: &Option<String>) -> bool {
-    let ws_password = state.settings.get_string("WebServer", "Password");
-    let every_request_requires_password = state
-        .settings
-        .get_bool("WebServer", "EveryRequestRequiresPassword");
-
-    if ws_password.len() < 6 {
-        return false;
-    }
-
-    if every_request_requires_password {
-        return matches!(password, Some(p) if *p == ws_password);
-    }
-
-    match password {
-        Some(p) => *p == ws_password,
-        None => true,
-    }
+fn has_password(state: &AppState) -> bool {
+    state.settings.get_string("WebServer", "Password").len() >= 6
 }
-
