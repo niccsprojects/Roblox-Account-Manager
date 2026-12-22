@@ -234,8 +234,10 @@ var w=window,changed=false;\
 if(w.__ramSubmitted)return 'submitted';\
 var u=document.querySelector('#login-username');\
 var p=document.querySelector('#login-password');\
-var b=document.querySelector('#login-button');\
 if(!u)return 'no-fields';\
+function next(f){{\
+return document.querySelector('#login-button')||Array.prototype.find.call(document.querySelectorAll('button'),function(e){{\
+return (f.compareDocumentPosition(e)&4)&&e.offsetParent!==null&&e.textContent.trim()!=='';}});}}\
 function put(e,v,k){{\
 if(e.value===v)return true;\
 if(w[k])return false;\
@@ -246,10 +248,12 @@ e.dispatchEvent(new Event('change',{{bubbles:true}}));\
 changed=true;return true;}}\
 if(!put(u,{user},'__ramUser'))return 'retype-user';\
 if(!p||p.offsetParent===null){{\
+var b=next(u);\
 if(!changed&&b&&!b.disabled&&!w.__ramNext){{w.__ramNext=1;b.click();return 'continued';}}\
 return 'waiting-password';}}\
 if(!put(p,{pass},'__ramPass'))return 'retype-pass';\
 if(changed)return 'filled';\
+b=next(p);\
 if(!b||b.disabled)return 'waiting-button';\
 w.__ramSubmitted=1;b.click();return 'clicked';}})()",
             user = user,
