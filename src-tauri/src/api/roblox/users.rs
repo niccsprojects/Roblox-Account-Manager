@@ -149,7 +149,7 @@ fn body_snippet(body: &str) -> String {
 }
 
 fn friend_request_captcha_error() -> String {
-    "Roblox requires a captcha before this account can send friend requests. Open the account in the browser, send one friend request there to clear the check, then try again.".to_string()
+    "Roblox asked for a verification. Open this account in the browser from the account menu, send one friend request there, then retry here.".to_string()
 }
 
 fn map_friend_request_failure(status: u16, body: &str, challenged: bool) -> String {

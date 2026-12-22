@@ -147,6 +147,10 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             webview_recovery::start_watchdog(app.handle().clone());
 
+            if let Ok(root) = chromium::ChromiumManager::sessions_root(app.handle()) {
+                let _ = std::fs::remove_dir_all(root);
+            }
+
             #[cfg(target_os = "windows")]
             {
                 let custom = app
@@ -370,6 +374,8 @@ pub fn run() {
             chromium::commands::import_userpass,
             chromium::commands::is_browser_ready,
             chromium::commands::ensure_browser,
+            chromium::commands::browser_resolve_engine,
+            chromium::commands::browser_list_installed,
             start_web_server,
             stop_web_server,
             get_web_server_status,

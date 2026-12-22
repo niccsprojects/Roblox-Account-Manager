@@ -945,5 +945,15 @@
   "Press a key combination": "Press a key combination",
   "Hold Ctrl, Alt or Shift with the key": "Hold Ctrl, Alt or Shift with the key",
   "Click a field, then press the combination. Esc cancels, Backspace clears": "Click a field, then press the combination. Esc cancels, Backspace clears",
-  "Could not register the hotkey for {{action}}": "Could not register the hotkey for {{action}}"
+  "Could not register the hotkey for {{action}}": "Could not register the hotkey for {{action}}",
+  "Account browser engine": "Account browser engine",
+  "The installed browser runs with a separate temporary profile. RAM never reads your own browser data": "The installed browser runs with a separate temporary profile. RAM never reads your own browser data",
+  "Automatic": "Automatic",
+  "Bundled browser": "Bundled browser",
+  "RAM found {{browser}} on this computer and will open the account there.": "RAM found {{browser}} on this computer and will open the account there.",
+  "It starts with a throwaway profile that is deleted when you close the window.": "It starts with a throwaway profile that is deleted when you close the window.",
+  "RAM only writes this account's cookie into that profile and reads nothing back.": "RAM only writes this account's cookie into that profile and reads nothing back.",
+  "Use bundled instead": "Use bundled instead",
+  "Installed browser": "Installed browser",
+  "No Chrome, Edge or Brave installation found, the bundled browser is used": "No Chrome, Edge or Brave installation found, the bundled browser is used"
 }

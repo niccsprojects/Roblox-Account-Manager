@@ -943,5 +943,15 @@
   "Press a key combination": "Tastenkombination drücken",
   "Hold Ctrl, Alt or Shift with the key": "Halte Strg, Alt oder Umschalt zusammen mit der Taste",
   "Click a field, then press the combination. Esc cancels, Backspace clears": "Klicke auf ein Feld und drücke dann die Kombination. Esc bricht ab, Rücktaste löscht",
-  "Could not register the hotkey for {{action}}": "Tastenkürzel für {{action}} konnte nicht registriert werden"
+  "Could not register the hotkey for {{action}}": "Tastenkürzel für {{action}} konnte nicht registriert werden",
+  "Account browser engine": "Browser-Engine für Konten",
+  "The installed browser runs with a separate temporary profile. RAM never reads your own browser data": "Der installierte Browser läuft mit einem separaten temporären Profil. RAM liest niemals deine eigenen Browserdaten",
+  "Automatic": "Automatisch",
+  "Bundled browser": "Mitgelieferter Browser",
+  "RAM found {{browser}} on this computer and will open the account there.": "RAM hat {{browser}} auf diesem Computer gefunden und öffnet das Konto dort.",
+  "It starts with a throwaway profile that is deleted when you close the window.": "Er startet mit einem Wegwerfprofil, das beim Schließen des Fensters gelöscht wird.",
+  "RAM only writes this account's cookie into that profile and reads nothing back.": "RAM schreibt nur das Cookie dieses Kontos in dieses Profil und liest nichts zurück.",
+  "Use bundled instead": "Stattdessen mitgelieferten verwenden",
+  "Installed browser": "Installierter Browser",
+  "No Chrome, Edge or Brave installation found, the bundled browser is used": "Keine Installation von Chrome, Edge oder Brave gefunden, der mitgelieferte Browser wird verwendet"
 }

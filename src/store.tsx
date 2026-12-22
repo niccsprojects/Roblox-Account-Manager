@@ -388,7 +388,10 @@ export interface StoreValue {
   openUpdatePreviewDialog: () => void;
 
   openLoginBrowser: () => Promise<void>;
-  openAccountBrowser: (userId: number) => Promise<void>;
+  openAccountBrowser: (userId: number, skipNotice?: boolean) => Promise<void>;
+  browserNotice: { userId: number; browserName: string } | null;
+  setBrowserNotice: (notice: { userId: number; browserName: string } | null) => void;
+  resolveBrowserNotice: (useBundled: boolean) => Promise<void>;
   browserDownload: BrowserDownloadState | null;
   ensureBrowserDownload: (force?: boolean) => Promise<boolean>;
 }
@@ -499,6 +502,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     featureChannel: UpdaterFeatureChannel;
   } | null>(null);
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
+  const [browserNotice, setBrowserNotice] = useState<{ userId: number; browserName: string } | null>(null);
   const [joiningAccounts, setJoiningAccounts] = useState<Set<number>>(new Set());
   const [launchProgress, setLaunchProgress] = useState<LaunchProgressState | null>(null);
   const [actionStatus, setActionStatus] = useState<ActionStatusState | null>(null);
@@ -1167,12 +1171,35 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  async function openAccountBrowser(userId: number) {
+  async function openAccountBrowser(userId: number, skipNotice = false) {
     try {
+      if (!skipNotice) {
+        const [resolved, seen] = await Promise.all([
+          invoke<{ engine: "installed" | "bundled"; browserName: string | null }>("browser_resolve_engine"),
+          invoke<string | null>("get_setting", { section: "Browser", key: "InstalledNoticeSeen" }),
+        ]);
+        if (resolved.engine === "installed" && seen !== "true") {
+          setBrowserNotice({ userId, browserName: resolved.browserName ?? "" });
+          return;
+        }
+      }
       await invoke("open_account_browser", { userId });
     } catch (e) {
       setError(String(e));
     }
+  }
+
+  async function resolveBrowserNotice(useBundled: boolean) {
+    const notice = browserNotice;
+    setBrowserNotice(null);
+    if (!notice) return;
+    await invoke(
+      "update_setting",
+      useBundled
+        ? { section: "Browser", key: "Engine", value: "bundled" }
+        : { section: "Browser", key: "InstalledNoticeSeen", value: "true" }
+    ).catch(() => {});
+    await openAccountBrowser(notice.userId, true);
   }
 
   function reserveLaunch(userIds: number[]): boolean {
@@ -2846,6 +2873,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     openUpdatePreviewDialog,
     openLoginBrowser,
     openAccountBrowser,
+    browserNotice,
+    setBrowserNotice,
+    resolveBrowserNotice,
     browserDownload,
     ensureBrowserDownload,
   };

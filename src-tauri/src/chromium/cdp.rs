@@ -25,6 +25,7 @@ pub async fn spawn_chrome(
     cmd.arg("--no-first-run");
     cmd.arg("--no-default-browser-check");
     cmd.arg("--disable-features=Translate");
+    cmd.arg("--disable-background-mode");
     cmd.arg("--lang=en-US");
     if debug {
         cmd.arg("--remote-debugging-port=0");
@@ -196,7 +197,12 @@ impl CdpClient {
     }
 
     pub async fn get_roblosecurity(&mut self) -> Result<Option<String>, String> {
-        let result = self.send("Network.getAllCookies", json!({})).await?;
+        let result = self
+            .send(
+                "Network.getCookies",
+                json!({ "urls": ["https://www.roblox.com/", "https://roblox.com/"] }),
+            )
+            .await?;
         Ok(result
             .get("cookies")
             .and_then(Value::as_array)

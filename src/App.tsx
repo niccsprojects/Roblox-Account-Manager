@@ -26,6 +26,7 @@ import { BottingDialog } from "./components/dialogs/BottingDialog";
 import { GeneratorDialog } from "./components/dialogs/GeneratorDialog";
 import { AfkDialog } from "./components/dialogs/AfkDialog";
 import { VersionsDialog } from "./components/dialogs/VersionsDialog";
+import { InstalledBrowserNoticeDialog } from "./components/dialogs/InstalledBrowserNoticeDialog";
 import { IsolationProgressOverlay } from "./components/IsolationProgressOverlay";
 import { ScriptsDialog } from "./components/dialogs/ScriptsDialog";
 import { useTr } from "./i18n/text";
@@ -40,6 +41,7 @@ function AppContent() {
     errorLower.includes("failed to enable multi roblox") ||
     (errorLower.includes("multi roblox") && errorLower.includes("close all roblox process"));
   const anyModalOpen =
+    !!store.browserNotice ||
     store.afkDialogOpen ||
     store.settingsOpen ||
     store.serverListOpen ||
@@ -188,6 +190,12 @@ function AppContent() {
       <VersionsDialog
         open={store.versionsDialogOpen}
         onClose={() => store.setVersionsDialogOpen(false)}
+      />
+      <InstalledBrowserNoticeDialog
+        browserName={store.browserNotice?.browserName ?? null}
+        onContinue={() => void store.resolveBrowserNotice(false)}
+        onUseBundled={() => void store.resolveBrowserNotice(true)}
+        onClose={() => store.setBrowserNotice(null)}
       />
 
       <IsolationProgressOverlay />

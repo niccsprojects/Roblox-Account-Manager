@@ -156,7 +156,7 @@ pub struct AdapterInfo {
     pub net_cfg_instance_id: Option<String>,
 }
 
-fn read_string_value(hive: isize, sub_key: &str, value_name: &str) -> Option<String> {
+pub(crate) fn read_string_value(hive: isize, sub_key: &str, value_name: &str) -> Option<String> {
     use windows_sys::Win32::System::Registry::{RegCloseKey, RegOpenKeyExW, RegQueryValueExW, KEY_READ, REG_SZ};
 
     let sub_wide = encode_wide(sub_key);
