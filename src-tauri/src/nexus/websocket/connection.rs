@@ -1,3 +1,28 @@
+fn is_website_origin(origin: &str) -> bool {
+    let origin = origin.trim().to_ascii_lowercase();
+    origin == "null"
+        || (origin.starts_with("http:") || origin.starts_with("https:"))
+            && !crate::request_origin::is_local_origin(&origin)
+}
+
+fn check_handshake_origin(
+    req: &tokio_tungstenite::tungstenite::handshake::server::Request,
+) -> Result<(), tokio_tungstenite::tungstenite::handshake::server::ErrorResponse> {
+    let from_website = req
+        .headers()
+        .get_all("origin")
+        .iter()
+        .any(|value| value.to_str().map_or(true, is_website_origin));
+    if !from_website {
+        return Ok(());
+    }
+    let mut refused = tokio_tungstenite::tungstenite::handshake::server::ErrorResponse::new(Some(
+        "Connections from websites are not allowed".to_string(),
+    ));
+    *refused.status_mut() = tokio_tungstenite::tungstenite::http::StatusCode::FORBIDDEN;
+    Err(refused)
+}
+
 async fn handle_connection(
     stream: tokio::net::TcpStream,
     app: tauri::AppHandle,
@@ -9,6 +34,7 @@ async fn handle_connection(
         stream,
         |req: &tokio_tungstenite::tungstenite::handshake::server::Request,
          res: tokio_tungstenite::tungstenite::handshake::server::Response| {
+            check_handshake_origin(req)?;
             uri_path = req.uri().to_string();
             Ok(res)
         },
@@ -182,4 +208,32 @@ fn parse_query_params(uri: &str) -> HashMap<String, String> {
         }
     }
     params
+}
+
+#[cfg(test)]
+mod tests {
+    use super::check_handshake_origin;
+    use tokio_tungstenite::tungstenite::http::Request;
+
+    fn accepts(origin: Option<&str>) -> bool {
+        let mut request = Request::builder().uri("/Nexus?name=tester&id=1");
+        if let Some(origin) = origin {
+            request = request.header("Origin", origin);
+        }
+        check_handshake_origin(&request.body(()).unwrap()).is_ok()
+    }
+
+    #[test]
+    fn game_clients_and_local_pages_connect() {
+        for origin in [None, Some(""), Some("http://localhost:5242"), Some("https://127.0.0.1"), Some("roblox")] {
+            assert!(accepts(origin), "{origin:?}");
+        }
+    }
+
+    #[test]
+    fn websites_are_refused() {
+        for origin in ["https://example.com", "HTTP://EXAMPLE.COM", "http://localhost.example.com", "http://192.168.1.5", "null"] {
+            assert!(!accepts(Some(origin)), "{origin}");
+        }
+    }
 }
