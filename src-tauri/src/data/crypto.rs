@@ -256,14 +256,18 @@ fn session_key(password_hash: &[u8]) -> Result<(argon2i13::Salt, secretbox::Key)
     Ok((salt, key))
 }
 
-pub fn encrypt(content: &str, password_hash: &[u8]) -> Result<Vec<u8>, CryptoError> {
+pub fn encrypt(
+    content: impl AsRef<[u8]>,
+    password_hash: &[u8],
+) -> Result<Vec<u8>, CryptoError> {
+    let content = content.as_ref();
     if content.is_empty() {
         return Err(CryptoError::InvalidData);
     }
 
     let (salt, key) = session_key(password_hash)?;
     let nonce = secretbox::gen_nonce();
-    let ciphertext = secretbox::seal(content.as_bytes(), &nonce, &key);
+    let ciphertext = secretbox::seal(content, &nonce, &key);
 
     let mut output = Vec::with_capacity(RAM_HEADER.len() + 16 + 24 + ciphertext.len());
     output.extend_from_slice(RAM_HEADER);

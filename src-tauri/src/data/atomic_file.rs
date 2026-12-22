@@ -56,9 +56,17 @@ pub fn replace(src: &Path, dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn create_private(path: &Path) -> std::io::Result<File> {
+    let mut options = File::options();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)
+}
+
 pub fn write_without_backup(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let tmp = with_suffix(path, ".tmp");
-    let written = File::create(&tmp).and_then(|mut file| {
+    let written = create_private(&tmp).and_then(|mut file| {
         file.write_all(bytes)?;
         file.sync_all()
     });
