@@ -1,4 +1,6 @@
 {
+  "Old account file": "Alte Kontodatei",
+  "An older copy of your accounts in {{folder}} still opens without your password and could not be removed. Delete AccountData.json, AccountData.json.bak and AccountData.key there as administrator.": "Eine ältere Kopie deiner Konten in {{folder}} lässt sich weiterhin ohne dein Passwort öffnen und konnte nicht entfernt werden. Lösche dort AccountData.json, AccountData.json.bak und AccountData.key als Administrator.",
   "Choose whether updates include the local Web API": "Lege fest, ob Updates die lokale Web-API enthalten",
   "With Web API": "Mit Web-API",
   "Loading...": "Lädt...",

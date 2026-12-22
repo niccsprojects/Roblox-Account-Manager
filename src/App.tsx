@@ -246,7 +246,7 @@ function AppContent() {
             </svg>
           </button>
         </div>
-        <pre className="theme-input text-xs font-mono rounded-lg p-4 overflow-auto flex-1">
+        <pre className="theme-input text-xs font-mono rounded-lg p-4 overflow-auto flex-1 whitespace-pre-wrap break-words">
           {store.modal?.content}
         </pre>
       </Modal>

@@ -1,0 +1,469 @@
+use crate::data::atomic_file;
+use std::ffi::OsStr;
+use std::fs::{self, File};
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+use std::time::SystemTime;
+
+const FOLDER_NAME: &str = "Roblox Account Manager";
+const ACCOUNT_FILE: &str = "AccountData.json";
+const BACKUP_FILE: &str = "AccountData.json.bak";
+const MOVED_FROM_FILE: &str = "RAMDataMovedFrom.txt";
+const DATA_PREFIXES: [&str; 5] = [
+    "AccountData.",
+    "RAMSettings.",
+    "RAMTheme",
+    "RAMScripts.",
+    "webview.",
+];
+const VAULT_FILES: [&str; 4] = [
+    ACCOUNT_FILE,
+    BACKUP_FILE,
+    "AccountData.key",
+    "AccountData.key.bak",
+];
+
+static DATA_DIR: LazyLock<PathBuf> = LazyLock::new(|| {
+    let program = program_dir();
+    if is_portable() {
+        return program;
+    }
+    let Some(user) = user_data_dir() else {
+        return program;
+    };
+    match move_data(&program, &user) {
+        Ok(()) => user,
+        Err(e) => {
+            eprintln!("Could not move the data to {}: {}", user.display(), e);
+            program
+        }
+    }
+});
+
+pub fn data_dir() -> &'static Path {
+    &DATA_DIR
+}
+
+pub fn is_portable() -> bool {
+    tauri::utils::platform::bundle_type().is_none()
+}
+
+pub fn program_dir() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
+}
+
+fn user_data_dir() -> Option<PathBuf> {
+    let base = if cfg!(target_os = "windows") {
+        PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
+    } else if cfg!(target_os = "macos") {
+        PathBuf::from(std::env::var_os("HOME")?).join("Library/Application Support")
+    } else {
+        std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/share")))?
+    };
+    Some(base.join(FOLDER_NAME))
+}
+
+fn is_data(name: &OsStr) -> bool {
+    let name = name.to_string_lossy();
+    DATA_PREFIXES.iter().any(|prefix| name.starts_with(prefix)) && !name.ends_with(".tmp")
+}
+
+fn data_entries(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut entries: Vec<PathBuf> = fs::read_dir(dir)?
+        .map(|entry| entry.map(|e| e.path()))
+        .collect::<Result<_, _>>()?;
+    entries.retain(|path| path.file_name().is_some_and(is_data));
+    entries.sort_by_key(|path| path.file_name() == Some(OsStr::new(ACCOUNT_FILE)));
+    Ok(entries)
+}
+
+fn accounts_saved_at(dir: &Path) -> Option<SystemTime> {
+    [ACCOUNT_FILE, BACKUP_FILE].iter().find_map(|name| {
+        fs::metadata(dir.join(name))
+            .ok()
+            .filter(|m| m.len() > 0)
+            .and_then(|m| m.modified().ok())
+    })
+}
+
+fn vault_fingerprint(dir: &Path) -> std::io::Result<String> {
+    use sha2::{Digest, Sha256};
+
+    let mut hash = Sha256::new();
+    for name in VAULT_FILES {
+        let content = match fs::read(dir.join(name)) {
+            Ok(content) => content,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(e) => return Err(e),
+        };
+        hash.update(content.len().to_le_bytes());
+        hash.update(content);
+    }
+    Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn seen_folders(user: &Path) -> Vec<(String, PathBuf)> {
+    fs::read_to_string(user.join(MOVED_FROM_FILE))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .filter(|(_, path)| Path::new(path).is_absolute())
+        .map(|(fingerprint, path)| (fingerprint.to_string(), PathBuf::from(path)))
+        .collect()
+}
+
+fn remember_folder(user: &Path, program: &Path, fingerprint: String) -> std::io::Result<()> {
+    let mut folders = seen_folders(user);
+    folders.retain(|(_, path)| path != program);
+    folders.push((fingerprint, program.to_path_buf()));
+    let content: String = folders
+        .iter()
+        .map(|(fingerprint, path)| format!("{fingerprint} {}\n", path.display()))
+        .collect();
+    atomic_file::write_without_backup(&user.join(MOVED_FROM_FILE), content.as_bytes())
+        .map_err(std::io::Error::other)
+}
+
+fn copy_checked(from: &Path, to: &Path) -> std::io::Result<()> {
+    if from.is_dir() {
+        fs::create_dir_all(to)?;
+        for entry in fs::read_dir(from)? {
+            let entry = entry?;
+            copy_checked(&entry.path(), &to.join(entry.file_name()))?;
+        }
+        return Ok(());
+    }
+    let content = fs::read(from)?;
+    fs::write(to, &content)?;
+    File::options().write(true).open(to)?.sync_all()?;
+    if fs::read(to)? != content {
+        return Err(std::io::Error::other(format!(
+            "{} was not copied correctly",
+            from.display()
+        )));
+    }
+    Ok(())
+}
+
+fn move_into(entries: &[PathBuf], dir: &Path) -> std::io::Result<()> {
+    for path in entries {
+        if let Some(name) = path.file_name() {
+            fs::rename(path, dir.join(name))?;
+        }
+    }
+    Ok(())
+}
+
+fn kept_dir(user: &Path) -> PathBuf {
+    let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S%3f");
+    user.join(format!("Before move {stamp}"))
+}
+
+fn copy_to_staging(entries: &[PathBuf], user: &Path) -> std::io::Result<PathBuf> {
+    let staging = user.join("moving");
+    if staging.exists() {
+        fs::remove_dir_all(&staging)?;
+    }
+    fs::create_dir(&staging)?;
+    for path in entries {
+        if let Some(name) = path.file_name() {
+            copy_checked(path, &staging.join(name))?;
+        }
+    }
+    Ok(staging)
+}
+
+fn move_data(program: &Path, user: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(user)?;
+    if fs::canonicalize(program)? == fs::canonicalize(user)? {
+        return Ok(());
+    }
+    let lock = File::create(user.join("RAMDataMove.lock"))?;
+    lock.lock()?;
+
+    let found = data_entries(program)?;
+    if found.is_empty() {
+        return Ok(());
+    }
+    let fingerprint = vault_fingerprint(program)?;
+    let seen = seen_folders(user);
+    if seen.iter().any(|(old, path)| path == program && *old == fingerprint) {
+        return Ok(());
+    }
+
+    let existing = data_entries(user)?;
+    let setting_aside = user.join("moving-old");
+    let same_accounts = fingerprint == vault_fingerprint(user)?;
+    let program_is_newer = match (accounts_saved_at(program), accounts_saved_at(user)) {
+        (Some(_), Some(_)) if same_accounts => false,
+        (Some(program), Some(user)) => program > user,
+        (Some(_), None) => true,
+        (None, Some(_)) => false,
+        (None, None) => existing.is_empty(),
+    };
+    if program_is_newer {
+        let staging = copy_to_staging(&found, user)?;
+        if !existing.is_empty() || setting_aside.exists() {
+            fs::create_dir_all(&setting_aside)?;
+            move_into(&existing, &setting_aside)?;
+            fs::rename(&setting_aside, kept_dir(user))?;
+        }
+        move_into(&data_entries(&staging)?, user)?;
+        let _ = fs::remove_dir(&staging);
+    } else if !same_accounts && accounts_saved_at(program).is_some() {
+        fs::rename(copy_to_staging(&found, user)?, kept_dir(user))?;
+    }
+    remember_folder(user, program, fingerprint)
+}
+
+fn remove_seen_vaults(user: &Path) -> Vec<PathBuf> {
+    let mut left = Vec::new();
+    for (fingerprint, program) in seen_folders(user) {
+        if !vault_fingerprint(&program).is_ok_and(|current| current == fingerprint) {
+            continue;
+        }
+        let failed = VAULT_FILES
+            .iter()
+            .map(|name| program.join(name))
+            .filter(|path| path.exists())
+            .any(|path| fs::remove_file(path).is_err());
+        if failed {
+            left.push(program);
+        }
+    }
+    left
+}
+
+pub fn remove_old_vaults() -> Vec<PathBuf> {
+    if is_portable() {
+        return Vec::new();
+    }
+    remove_seen_vaults(data_dir())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    struct Dirs(PathBuf);
+
+    impl Dirs {
+        fn new(name: &str) -> Self {
+            let root = std::env::temp_dir().join(format!("ram-move-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&root);
+            fs::create_dir_all(root.join("program")).unwrap();
+            Self(root)
+        }
+        fn program(&self) -> PathBuf {
+            self.0.join("program")
+        }
+        fn user(&self) -> PathBuf {
+            self.0.join("user")
+        }
+        fn read(&self, name: &str) -> String {
+            fs::read_to_string(self.user().join(name)).unwrap_or_default()
+        }
+        fn kept(&self) -> Vec<PathBuf> {
+            fs::read_dir(self.user())
+                .unwrap()
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_dir() && p.to_string_lossy().contains("Before move"))
+                .collect()
+        }
+    }
+
+    impl Drop for Dirs {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn save_accounts(dir: &Path, content: &str, age_secs: u64) {
+        fs::create_dir_all(dir).unwrap();
+        let path = dir.join(ACCOUNT_FILE);
+        fs::write(&path, content).unwrap();
+        File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(SystemTime::now() - Duration::from_secs(age_secs))
+            .unwrap();
+    }
+
+    #[test]
+    fn everything_ram_saved_is_copied_once_and_the_original_stays() {
+        let dirs = Dirs::new("all");
+        save_accounts(&dirs.program(), "accounts", 10);
+        for name in ["AccountData.key", "AccountData.json.bak", "RAMSettings.ini", "RAMThemePresets.json", "RAMScripts.json", "app.exe", "RAMSettings.ini.tmp"] {
+            fs::write(dirs.program().join(name), name).unwrap();
+        }
+        fs::create_dir_all(dirs.program().join("RAMThemeFonts")).unwrap();
+        fs::write(dirs.program().join("RAMThemeFonts/a.ttf"), "font").unwrap();
+
+        move_data(&dirs.program(), &dirs.user()).unwrap();
+        for name in ["AccountData.key", "AccountData.json.bak", "RAMSettings.ini", "RAMThemePresets.json", "RAMScripts.json"] {
+            assert_eq!(dirs.read(name), name);
+        }
+        assert_eq!(dirs.read(ACCOUNT_FILE), "accounts");
+        assert_eq!(dirs.read("RAMThemeFonts/a.ttf"), "font");
+        assert!(!dirs.user().join("app.exe").exists());
+        assert!(!dirs.user().join("RAMSettings.ini.tmp").exists());
+        assert!(!dirs.user().join("moving").exists());
+        assert!(dirs.program().join(ACCOUNT_FILE).exists());
+
+        fs::write(dirs.user().join(ACCOUNT_FILE), "changed later").unwrap();
+        move_data(&dirs.program(), &dirs.user()).unwrap();
+        assert_eq!(dirs.read(ACCOUNT_FILE), "changed later");
+        assert!(dirs.kept().is_empty());
+    }
+
+    #[test]
+    fn the_newer_account_list_wins_and_the_other_one_is_kept() {
+        let dirs = Dirs::new("newer");
+        save_accounts(&dirs.program(), "in use", 10);
+        save_accounts(&dirs.user(), "old install", 9000);
+        fs::write(dirs.user().join("AccountData.key"), "old key").unwrap();
+        move_data(&dirs.program(), &dirs.user()).unwrap();
+        assert_eq!(dirs.read(ACCOUNT_FILE), "in use");
+        assert!(!dirs.user().join("AccountData.key").exists());
+        let kept = dirs.kept();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(fs::read_to_string(kept[0].join(ACCOUNT_FILE)).unwrap(), "old install");
+        assert_eq!(fs::read_to_string(kept[0].join("AccountData.key")).unwrap(), "old key");
+
+        let dirs = Dirs::new("older");
+        save_accounts(&dirs.program(), "old install", 9000);
+        save_accounts(&dirs.user(), "in use", 10);
+        move_data(&dirs.program(), &dirs.user()).unwrap();
+        assert_eq!(dirs.read(ACCOUNT_FILE), "in use");
+        let kept = dirs.kept();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(fs::read_to_string(kept[0].join(ACCOUNT_FILE)).unwrap(), "old install");
+        move_data(&dirs.program(), &dirs.user()).unwrap();
+        assert_eq!(dirs.kept().len(), 1);
+    }
+
+    #[test]
+    fn a_list_changed_by_an_older_version_is_noticed() {
+        let dirs = Dirs::new("downgrade");
+        save_accounts(&dirs.program(), "first", 9000);
+        move_data(&dirs.program(), &dirs.user()).unwrap();
+        save_accounts(&dirs.user(), "first", 5000);
+        save_accounts(&dirs.program(), "added after going back", 10);
+        assert!(remove_seen_vaults(&dirs.user()).is_empty());
+        assert!(dirs.program().join(ACCOUNT_FILE).exists());
+        move_data(&dirs.program(), &dirs.user()).unwrap();
+        assert_eq!(dirs.read(ACCOUNT_FILE), "added after going back");
+        assert_eq!(dirs.kept().len(), 1);
+    }
+
+    #[test]
+    fn a_second_install_folder_is_compared_too() {
+        let dirs = Dirs::new("second");
+        let second = dirs.0.join("second install");
+        save_accounts(&dirs.program(), "first install", 9000);
+        move_data(&dirs.program(), &dirs.user()).unwrap();
+        save_accounts(&dirs.user(), "first install", 5000);
+        save_accounts(&second, "second install", 10);
+        move_data(&second, &dirs.user()).unwrap();
+        assert_eq!(dirs.read(ACCOUNT_FILE), "second install");
+        assert_eq!(seen_folders(&dirs.user()).len(), 2);
+        assert!(remove_seen_vaults(&dirs.user()).is_empty());
+        assert!(!dirs.program().join(ACCOUNT_FILE).exists());
+        assert!(!second.join(ACCOUNT_FILE).exists());
+    }
+
+    #[test]
+    fn an_empty_list_moves_together_with_its_backup() {
+        let dirs = Dirs::new("backup");
+        save_accounts(&dirs.program(), "", 10);
+        fs::write(dirs.program().join(BACKUP_FILE), "good").unwrap();
+        fs::create_dir_all(dirs.user()).unwrap();
+        fs::write(dirs.user().join("RAMSettings.ini"), "old").unwrap();
+        move_data(&dirs.program(), &dirs.user()).unwrap();
+        assert_eq!(dirs.read(BACKUP_FILE), "good");
+    }
+
+    #[test]
+    fn starting_twice_at_once_moves_the_list_once() {
+        for round in 0..20 {
+            let dirs = Dirs::new(&format!("twice-{round}"));
+            save_accounts(&dirs.program(), "accounts", 10);
+            fs::write(dirs.program().join("AccountData.key"), "key").unwrap();
+            std::thread::scope(|scope| {
+                let starts: Vec<_> = (0..4)
+                    .map(|_| scope.spawn(|| move_data(&dirs.program(), &dirs.user())))
+                    .collect();
+                for start in starts {
+                    start.join().unwrap().unwrap();
+                }
+            });
+            assert_eq!(dirs.read(ACCOUNT_FILE), "accounts");
+            assert_eq!(dirs.read("AccountData.key"), "key");
+            assert!(dirs.kept().is_empty());
+        }
+    }
+
+    #[test]
+    fn an_interrupted_exchange_keeps_the_other_list_and_its_key_together() {
+        let dirs = Dirs::new("exchange");
+        save_accounts(&dirs.program(), "in use", 10);
+        fs::write(dirs.program().join("AccountData.key"), "key").unwrap();
+        save_accounts(&dirs.user(), "other", 9000);
+        fs::create_dir_all(dirs.user().join("moving-old")).unwrap();
+        fs::write(dirs.user().join("moving-old/AccountData.key"), "other key").unwrap();
+        move_data(&dirs.program(), &dirs.user()).unwrap();
+        assert_eq!((dirs.read(ACCOUNT_FILE), dirs.read("AccountData.key")), ("in use".into(), "key".into()));
+        let kept = dirs.kept();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(fs::read_to_string(kept[0].join(ACCOUNT_FILE)).unwrap(), "other");
+        assert_eq!(fs::read_to_string(kept[0].join("AccountData.key")).unwrap(), "other key");
+    }
+
+    #[test]
+    fn an_interrupted_move_is_finished_on_the_next_start() {
+        let dirs = Dirs::new("interrupted");
+        save_accounts(&dirs.program(), "accounts", 10);
+        fs::write(dirs.program().join("AccountData.key"), "key").unwrap();
+        fs::create_dir_all(dirs.user().join("moving")).unwrap();
+        fs::write(dirs.user().join("moving").join(ACCOUNT_FILE), "acc").unwrap();
+        fs::write(dirs.user().join("AccountData.key"), "key").unwrap();
+        move_data(&dirs.program(), &dirs.user()).unwrap();
+        assert_eq!(dirs.read(ACCOUNT_FILE), "accounts");
+        assert_eq!(dirs.read("AccountData.key"), "key");
+    }
+
+    #[test]
+    fn the_normal_install_folder_is_left_alone() {
+        let dirs = Dirs::new("same");
+        save_accounts(&dirs.program(), "accounts", 10);
+        move_data(&dirs.program(), &dirs.program()).unwrap();
+        assert_eq!(data_entries(&dirs.program()).unwrap().len(), 1);
+        assert!(!dirs.program().join(MOVED_FROM_FILE).exists());
+
+        let empty = Dirs::new("fresh");
+        move_data(&empty.program(), &empty.user()).unwrap();
+        assert!(!empty.user().join(MOVED_FROM_FILE).exists());
+    }
+
+    #[test]
+    fn a_new_password_removes_the_copy_left_in_the_program_folder() {
+        let dirs = Dirs::new("password");
+        save_accounts(&dirs.program(), "accounts", 10);
+        fs::write(dirs.program().join("AccountData.key"), "key").unwrap();
+        fs::write(dirs.program().join("RAMSettings.ini"), "ini").unwrap();
+        move_data(&dirs.program(), &dirs.user()).unwrap();
+        assert!(remove_seen_vaults(&dirs.user()).is_empty());
+        assert!(!dirs.program().join(ACCOUNT_FILE).exists());
+        assert!(!dirs.program().join("AccountData.key").exists());
+        assert!(dirs.program().join("RAMSettings.ini").exists());
+        assert_eq!(dirs.read(ACCOUNT_FILE), "accounts");
+    }
+}

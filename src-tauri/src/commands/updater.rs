@@ -21,14 +21,6 @@ struct UpdaterCheckResponse {
     portable: bool,
 }
 
-fn is_portable_build(bundle: Option<tauri::utils::config::BundleType>) -> bool {
-    bundle.is_none()
-}
-
-fn running_portable_build() -> bool {
-    is_portable_build(tauri::utils::platform::bundle_type())
-}
-
 fn release_page_url(version: &str) -> String {
     let releases = "https://github.com/niccsprojects/Roblox-Account-Manager/releases";
     match parse_semver(version) {
@@ -192,7 +184,7 @@ async fn check_for_updates_with_channels(
         body: item.body.unwrap_or_default(),
         release_channel: resolved_release_channel,
         feature_channel: resolved_feature_channel,
-        portable: running_portable_build(),
+        portable: data::location::is_portable(),
     }))
 }
 
@@ -244,7 +236,7 @@ fn open_update_release_page(
 
 #[tauri::command]
 fn install_selected_update(updater_state: tauri::State<'_, UpdaterRuntimeState>) -> Result<(), String> {
-    if running_portable_build() {
+    if data::location::is_portable() {
         return Err("The portable version cannot install updates".into());
     }
     let pending_update = {
@@ -285,15 +277,6 @@ fn install_selected_update(updater_state: tauri::State<'_, UpdaterRuntimeState>)
 #[cfg(test)]
 mod updater_tests {
     use super::*;
-    use tauri::utils::config::BundleType;
-
-    #[test]
-    fn only_a_build_without_bundle_type_is_portable() {
-        assert!(is_portable_build(None));
-        assert!(!is_portable_build(Some(BundleType::Msi)));
-        assert!(!is_portable_build(Some(BundleType::Nsis)));
-        assert!(!is_portable_build(Some(BundleType::App)));
-    }
 
     #[test]
     fn release_page_points_to_the_version_tag() {

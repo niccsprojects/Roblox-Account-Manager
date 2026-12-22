@@ -308,7 +308,7 @@ impl ThemePresetStore {
     pub fn export_preset_file(name: &str, theme: ThemeData) -> Result<String, String> {
         let normalized_name = Self::sanitize_preset_name(name);
         let stem = Self::sanitize_file_stem(&normalized_name);
-        let base_dir = get_runtime_data_dir();
+        let base_dir = data_dir();
 
         let local_fonts = Self::local_font_files(&theme);
         let should_export_json = local_fonts.is_empty();

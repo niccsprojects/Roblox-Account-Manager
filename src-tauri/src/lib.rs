@@ -10,12 +10,12 @@ mod request_origin;
 mod webview_recovery;
 
 use api::batch::ImageCache;
-use data::accounts::{get_account_data_path, AccountStore};
+use data::accounts::AccountStore;
 use data::crypto;
-use data::scripts::{get_scripts_path, ScriptStore};
+use data::scripts::ScriptStore;
 use data::settings::{
-    get_settings_path, get_theme_path, get_theme_presets_path, SettingsStore, ThemePresetStore,
-    ThemeStore,
+    get_account_data_path, get_scripts_path, get_settings_path, get_theme_path,
+    get_theme_presets_path, SettingsStore, ThemePresetStore, ThemeStore,
 };
 use data::versions::{get_versions_catalog_path, VersionsCatalogStore};
 use std::collections::{HashMap, HashSet};

@@ -46,7 +46,7 @@ I would appreciate contributions to the project through crowdin translations int
 [![Crowdin](https://img.shields.io/badge/Crowdin-2E3340.svg?style=for-the-badge&logo=Crowdin&logoColor=white)](https://crowdin.com/project/roblox-account-manager)
 
 # Extra Features
-Extra features can be enabled by setting DevMode=false to DevMode=true in RAMSettings.ini
+Extra features can be enabled by setting DevMode=false to DevMode=true in RAMSettings.ini, see [where RAM saves its data](#q-where-does-ram-save-my-accounts-and-settings)
 Beware of the risks that you are taking if you accidentally send something to someone.
 
 If you ever want a friend to join a game using your account, make sure you have the PlaceId and JobId correctly entered, then right click an account, and click "Copy rbx-player link", DO NOT do this if someone asks you for it.
@@ -106,6 +106,20 @@ The Windows message that a `RobloxPlayerBeta.exe` shortcut target was moved only
 ## **Q:** Why do my accounts have yellow/red dots on them?
 
 **A:** The yellow-red dots that appear on an account means that account hasn't been used in over 20 days, as that day counter goes up, the dot appears more red. You can get rid of this dot by joining a game or enabling developer mode and clicking "Get Authentication Ticket" when you right click an account (works with multiple).
+
+
+## **Q:** Where does RAM save my accounts and settings?
+
+**A:** It depends on how you run it:
+
+- **Setup and MSI:** `%LOCALAPPDATA%\Roblox Account Manager`. Paste that into the address bar of File Explorer to open it
+- **Portable version:** the folder the exe is in, so you can take it with you
+
+If an older version kept your data in another install folder, RAM copies it over on the first start and leaves the files there. If both folders have an account list, the newer one is used and the other one is kept in a folder called `Before move` with the date. Every Windows user has their own list.
+
+When you set a password, RAM removes the old account file it copied, because it would still open without that password. A list in a `Before move` folder stays, so delete that folder yourself once you no longer need it.
+
+Your accounts are in `AccountData.json`. Without a password it only opens on the same PC, together with `AccountData.key`.
 
 
 ## **Q:** How do I backup my accounts file?
