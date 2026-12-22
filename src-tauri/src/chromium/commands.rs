@@ -217,6 +217,7 @@ async fn auto_submit_login(
     let deadline = Instant::now() + Duration::from_secs(30);
     let mut wrong_page = 0u32;
     let mut no_fields = 0u32;
+    let mut submitted = false;
     while Instant::now() < deadline {
         if !chromium.is_alive(LOGIN_KEY) {
             return false;
@@ -224,9 +225,14 @@ async fn auto_submit_login(
         if let Ok(Some(_)) = cdp.get_roblosecurity().await {
             return true;
         }
+        if submitted {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            continue;
+        }
         let status = cdp.fill_login(username, password).await;
         no_fields = if status == "no-fields" { no_fields + 1 } else { 0 };
         match status.as_str() {
+            "clicked" | "submitted" => submitted = true,
             "retype-user" => {
                 let _ = cdp.insert_text("#login-username", username).await;
             }
