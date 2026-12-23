@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::process::CommandExt;
@@ -32,8 +32,8 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetForegroundWindow, GetSystemMetrics, GetWindowRect, GetWindowTextLengthW,
     GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, MoveWindow,
-    SetForegroundWindow, ShowWindow, SystemParametersInfoW, SM_CXSCREEN, SM_CYSCREEN,
-    SPI_GETWORKAREA,
+    PostMessageW, SetForegroundWindow, ShowWindow, SystemParametersInfoW, SM_CXSCREEN,
+    SM_CYSCREEN, SPI_GETWORKAREA, WM_CLOSE,
 };
 
 const WAIT_OBJECT_0: u32 = 0;

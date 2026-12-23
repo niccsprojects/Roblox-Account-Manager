@@ -1,24 +1,25 @@
-fn get_runtime_data_dir() -> PathBuf {
-    std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|p| p.to_path_buf()))
-        .unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
+pub fn get_account_data_path() -> PathBuf {
+    data_dir().join("AccountData.json")
+}
+
+pub fn get_scripts_path() -> PathBuf {
+    data_dir().join("RAMScripts.json")
 }
 
 pub fn get_settings_path() -> PathBuf {
-    get_runtime_data_dir().join("RAMSettings.ini")
+    data_dir().join("RAMSettings.ini")
 }
 
 pub fn get_theme_path() -> PathBuf {
-    get_runtime_data_dir().join("RAMTheme.ini")
+    data_dir().join("RAMTheme.ini")
 }
 
 pub fn get_theme_presets_path() -> PathBuf {
-    get_runtime_data_dir().join("RAMThemePresets.json")
+    data_dir().join("RAMThemePresets.json")
 }
 
 pub fn get_theme_fonts_dir() -> PathBuf {
-    get_runtime_data_dir().join("RAMThemeFonts")
+    data_dir().join("RAMThemeFonts")
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

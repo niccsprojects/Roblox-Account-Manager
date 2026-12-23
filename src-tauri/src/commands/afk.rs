@@ -153,11 +153,30 @@ fn afk_cycle_should_stop(stopped: bool, deadline_ms: Option<i64>, now: i64) -> b
 }
 
 #[cfg(target_os = "windows")]
+struct AfkCycle {
+    hit: u32,
+    missed: u32,
+}
+
+#[cfg(target_os = "windows")]
+impl AfkCycle {
+    fn warning(&self) -> Option<String> {
+        (self.missed > 0).then(|| {
+            format!(
+                "{} of {} Roblox windows could not be reached because another window stayed in front",
+                self.missed,
+                self.hit + self.missed
+            )
+        })
+    }
+}
+
+#[cfg(target_os = "windows")]
 fn run_afk_cycle_blocking(
     config: &AfkConfig,
     stop_flag: Option<&std::sync::atomic::AtomicBool>,
     deadline_ms: Option<i64>,
-) -> Result<u32, String> {
+) -> Result<AfkCycle, String> {
     use platform::windows;
 
     let (vk, scan) =
@@ -167,6 +186,7 @@ fn run_afk_cycle_blocking(
     pids.sort_unstable();
 
     let mut hit = 0u32;
+    let mut missed = 0u32;
     for pid in pids {
         let stopped = stop_flag
             .map(|f| f.load(std::sync::atomic::Ordering::Relaxed))
@@ -184,6 +204,10 @@ fn run_afk_cycle_blocking(
 
         windows::focus_window(hwnd);
         std::thread::sleep(std::time::Duration::from_millis(150));
+        if windows::get_foreground_hwnd() != hwnd {
+            missed += 1;
+            continue;
+        }
         windows::send_key(vk, scan, false);
         std::thread::sleep(std::time::Duration::from_millis(40));
         windows::send_key(vk, scan, true);
@@ -201,7 +225,7 @@ fn run_afk_cycle_blocking(
         windows::focus_window(previous_foreground);
     }
 
-    Ok(hit)
+    Ok(AfkCycle { hit, missed })
 }
 
 #[cfg(any(target_os = "windows", test))]
@@ -298,9 +322,9 @@ async fn run_afk_session(app: tauri::AppHandle, session: AfkSession) {
             runtime.next_cycle_at_ms = Some(now_ms() + interval_ms);
             runtime.total_cycles += 1;
             match result {
-                Ok(count) => {
-                    runtime.last_window_count = count;
-                    runtime.last_error = None;
+                Ok(cycle) => {
+                    runtime.last_window_count = cycle.hit;
+                    runtime.last_error = cycle.warning();
                 }
                 Err(error) => {
                     runtime.last_error = Some(error);
@@ -435,6 +459,10 @@ async fn afk_trigger_now(key: String, inter_window_delay_ms: u64) -> Result<u32,
     tokio::task::spawn_blocking(move || run_afk_cycle_blocking(&config, None, None))
         .await
         .unwrap_or_else(|e| Err(format!("AFK cycle failed: {}", e)))
+        .and_then(|cycle| match cycle.warning() {
+            Some(warning) if cycle.hit == 0 => Err(warning),
+            _ => Ok(cycle.hit),
+        })
 }
 
 #[cfg(not(target_os = "windows"))]

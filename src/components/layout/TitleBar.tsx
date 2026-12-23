@@ -1,15 +1,16 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { Minus, Square, Copy, X, Github } from "lucide-react";
 import { Tooltip } from "../ui/Tooltip";
 import { useTr } from "../../i18n/text";
+import { useStore } from "../../store";
 
 export function TitleBar({ controlsHidden = false }: { controlsHidden?: boolean }) {
   const t = useTr();
   const repoUrl = "https://github.com/niccsprojects/Roblox-Account-Manager";
   const [maximized, setMaximized] = useState(false);
-  const [minimizeToTray, setMinimizeToTray] = useState(false);
+  const minimizeToTray = useStore().settings?.General?.MinimizeToTray === "true";
   const appWindow = getCurrentWindow();
 
   useEffect(() => {
@@ -17,19 +18,8 @@ export function TitleBar({ controlsHidden = false }: { controlsHidden?: boolean 
     const unlisten = appWindow.onResized(() => {
       appWindow.isMaximized().then(setMaximized);
     });
-    invoke<string>("get_setting", { section: "General", key: "MinimizeToTray" })
-      .then((v) => setMinimizeToTray(v === "true"))
-      .catch(() => {});
     return () => { unlisten.then((fn) => fn()); };
   }, []);
-
-  const handleClose = useCallback(() => {
-    if (minimizeToTray) {
-      appWindow.hide();
-    } else {
-      appWindow.close();
-    }
-  }, [minimizeToTray]);
 
   return (
     <div className="theme-titlebar theme-border flex items-center h-9 shrink-0 select-none border-b">
@@ -86,7 +76,7 @@ export function TitleBar({ controlsHidden = false }: { controlsHidden?: boolean 
         </Tooltip>
         <Tooltip content={minimizeToTray ? t("Minimize to tray") : t("Close")} side="bottom" delayMs={500}>
           <button
-            onClick={handleClose}
+            onClick={() => void appWindow.close()}
             className="h-9 w-11 flex items-center justify-center theme-muted hover:text-white hover:bg-red-600/80 transition-colors rounded-tr-none"
           >
             <X size={12} strokeWidth={1.2} />

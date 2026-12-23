@@ -1,5 +1,10 @@
+import { ENABLE_WEBSERVER } from "./featureFlags";
+
 export type UpdaterReleaseChannel = "beta" | "stable";
 export type UpdaterFeatureChannel = "standard" | "nexus-ws";
+
+export const RUNNING_FEATURE_CHANNEL: UpdaterFeatureChannel = ENABLE_WEBSERVER ? "nexus-ws" : "standard";
+export const OTHER_FEATURE_CHANNEL: UpdaterFeatureChannel = ENABLE_WEBSERVER ? "standard" : "nexus-ws";
 
 export function normalizeUpdaterReleaseChannel(value: string | null | undefined): UpdaterReleaseChannel {
   return String(value || "").toLowerCase() === "stable" ? "stable" : "beta";

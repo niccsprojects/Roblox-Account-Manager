@@ -1,3 +1,4 @@
+use crate::data::location::program_dir;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -148,14 +149,6 @@ impl VersionsCatalogStore {
     }
 }
 
-fn legacy_versions_catalog_path() -> PathBuf {
-    std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|p| p.to_path_buf()))
-        .unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
-        .join("RAMVersions.json")
-}
-
 pub fn get_versions_catalog_path() -> PathBuf {
     let modern = std::env::var_os("LOCALAPPDATA").map(|local| {
         PathBuf::from(local)
@@ -163,11 +156,11 @@ pub fn get_versions_catalog_path() -> PathBuf {
             .join("RAMVersions.json")
     });
     let Some(modern) = modern else {
-        return legacy_versions_catalog_path();
+        return program_dir().join("RAMVersions.json");
     };
 
     if !modern.exists() {
-        let legacy = legacy_versions_catalog_path();
+        let legacy = program_dir().join("RAMVersions.json");
         if legacy.exists() {
             if let Some(parent) = modern.parent() {
                 let _ = std::fs::create_dir_all(parent);

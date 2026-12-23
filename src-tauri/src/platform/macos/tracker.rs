@@ -13,7 +13,6 @@ pub struct ProcessTracker {
     watcher_session: AtomicU64,
     watcher_state_lock: Mutex<()>,
     launcher_cancelled: AtomicBool,
-    next_account: AtomicBool,
 }
 
 impl ProcessTracker {
@@ -24,7 +23,6 @@ impl ProcessTracker {
             watcher_session: AtomicU64::new(0),
             watcher_state_lock: Mutex::new(()),
             launcher_cancelled: AtomicBool::new(false),
-            next_account: AtomicBool::new(false),
         }
     }
 
@@ -133,18 +131,6 @@ impl ProcessTracker {
 
     pub fn reset_launch_cancelled(&self) {
         self.launcher_cancelled.store(false, Ordering::Relaxed);
-    }
-
-    pub fn signal_next_account(&self) {
-        self.next_account.store(true, Ordering::Relaxed);
-    }
-
-    pub fn is_next_account(&self) -> bool {
-        self.next_account.load(Ordering::Relaxed)
-    }
-
-    pub fn reset_next_account(&self) {
-        self.next_account.store(false, Ordering::Relaxed);
     }
 
     pub fn cleanup_dead_processes(&self) -> Vec<i64> {

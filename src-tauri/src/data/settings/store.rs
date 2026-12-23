@@ -34,7 +34,6 @@ impl SettingsStore {
         let defaults: &[(&str, &str, Option<&str>)] = &[
             ("CheckForUpdates", "true", None),
             ("UpdaterReleaseChannel", "beta", None),
-            ("UpdaterFeatureChannel", "standard", None),
             ("AccountJoinDelay", "8", None),
             ("AsyncJoin", "false", None),
             ("DisableAgingAlert", "false", None),
@@ -165,29 +164,6 @@ impl SettingsStore {
         for (key, value) in ws_defaults {
             if !webserver.exists(key) {
                 webserver.set(key, value, None);
-            }
-        }
-
-        let ac_defaults: &[(&str, &str)] = &[
-            ("AllowExternalConnections", "false"),
-            ("StartOnLaunch", "false"),
-            ("RelaunchDelay", "60"),
-            ("LauncherDelay", "9"),
-            ("NexusPort", "5242"),
-            ("AutoMinimizeEnabled", "false"),
-            ("AutoCloseEnabled", "false"),
-            ("InternetCheck", "false"),
-            ("UsePresence", "false"),
-            ("AutoMinimizeInterval", "15"),
-            ("AutoCloseInterval", "5"),
-            ("MaxInstances", "3"),
-            ("AutoCloseType", "0"),
-        ];
-
-        let account_control = ini.section("AccountControl");
-        for (key, value) in ac_defaults {
-            if !account_control.exists(key) {
-                account_control.set(key, value, None);
             }
         }
 

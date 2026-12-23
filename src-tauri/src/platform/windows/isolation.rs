@@ -829,6 +829,33 @@ fn build_restore_script(
     Ok(script)
 }
 
+const ELEVATED_SCRIPT_CHANGED: u32 = 97;
+
+fn elevated_script_arguments(script_path: &std::path::Path, script: &str) -> String {
+    use sha2::{Digest, Sha256};
+
+    let hash: String = Sha256::digest(script.as_bytes())
+        .iter()
+        .map(|b| format!("{:02X}", b))
+        .collect();
+    let path: String = script_path
+        .display()
+        .to_string()
+        .chars()
+        .flat_map(|c| {
+            let quote = matches!(c, '\'' | '\u{2018}'..='\u{201B}');
+            std::iter::repeat_n(c, if quote { 2 } else { 1 })
+        })
+        .collect();
+    format!(
+        "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"\
+         $b=[IO.File]::ReadAllBytes('{path}');\
+         $h=[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b)).Replace('-','');\
+         if($h -ne '{hash}'){{exit {ELEVATED_SCRIPT_CHANGED}}};\
+         & ([ScriptBlock]::Create([Text.Encoding]::UTF8.GetString($b)))\""
+    )
+}
+
 fn run_elevated_powershell(script: &str) -> Result<(), String> {
     let script_dir = ram_isolation_backup_dir()
         .ok_or("Could not resolve LOCALAPPDATA for isolation scripts")?
@@ -838,18 +865,12 @@ fn run_elevated_powershell(script: &str) -> Result<(), String> {
     let mut seed = [0u8; 16];
     fill_secure_random(&mut seed)?;
     let token: String = seed.iter().map(|b| format!("{:02x}", b)).collect();
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0);
-    let script_path = script_dir.join(format!("ram_isolation_{}_{}.ps1", stamp, token));
+    let script_path = script_dir.join(format!("ram_isolation_{}.ps1", token));
     std::fs::write(&script_path, script)
         .map_err(|e| format!("Failed to write isolation script: {}", e))?;
 
-    let parameters = format!(
-        "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{}\"",
-        script_path.display()
-    );
+    let timeout_secs: u32 = if script.contains("Checkpoint-Computer") { 300 } else { 60 };
+    let parameters = elevated_script_arguments(&script_path, script);
     let verb = encode_wide("runas");
     let file = encode_wide("powershell.exe");
     let params = encode_wide(&parameters);
@@ -871,13 +892,14 @@ fn run_elevated_powershell(script: &str) -> Result<(), String> {
     let mut exit_status: Result<(), String> = Ok(());
     if !sei.hProcess.is_null() {
         unsafe {
-            let wait_rc = WaitForSingleObject(sei.hProcess, 60_000);
+            let wait_rc = WaitForSingleObject(sei.hProcess, timeout_secs * 1000);
             if wait_rc != WAIT_OBJECT_0 && wait_rc != WAIT_ABANDONED_0 {
                 CloseHandle(sei.hProcess);
                 let _ = std::fs::remove_file(&script_path);
-                return Err(
-                    "Elevated PowerShell did not finish within 60s. Accept the UAC prompt sooner or close the running script.".into(),
-                );
+                return Err(format!(
+                    "Elevated PowerShell did not finish within {}s. Close the running script and try again.",
+                    timeout_secs
+                ));
             }
             let mut exit_code: u32 = 0;
             let got = windows_sys::Win32::System::Threading::GetExitCodeProcess(
@@ -887,6 +909,8 @@ fn run_elevated_powershell(script: &str) -> Result<(), String> {
             CloseHandle(sei.hProcess);
             if got == 0 {
                 exit_status = Err("Could not read elevated PowerShell exit code".into());
+            } else if exit_code == ELEVATED_SCRIPT_CHANGED {
+                exit_status = Err("The isolation script was changed by another program and did not run".into());
             } else if exit_code != 0 {
                 exit_status = Err(format!(
                     "Elevated PowerShell exited with code {}",
@@ -1266,4 +1290,45 @@ pub fn write_machine_guid_unelevated(value: &str) -> bool {
 
 pub fn current_machine_guid() -> Option<String> {
     read_machine_guid()
+}
+
+#[cfg(test)]
+mod elevated_script_tests {
+    use super::*;
+
+    fn run(script_path: &std::path::Path, script: &str) -> Option<i32> {
+        std::process::Command::new("powershell.exe")
+            .raw_arg(elevated_script_arguments(script_path, script))
+            .status()
+            .unwrap()
+            .code()
+    }
+
+    #[test]
+    fn only_the_unchanged_script_runs() {
+        let dir = std::env::temp_dir().join(format!("ram it's O\u{2019}Brien {}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (script_path, marker) = (dir.join("run.ps1"), dir.join("ran.txt"));
+        let target = marker
+            .display()
+            .to_string()
+            .replace('\'', "''")
+            .replace('\u{2019}', "\u{2019}\u{2019}");
+        let script = format!(
+            "$ErrorActionPreference = 'Stop'\ntry {{ Set-Content -LiteralPath '{target}' -Value 'ok' }} catch {{ exit 5 }}\n"
+        );
+
+        std::fs::write(&script_path, format!("{script}exit 0\n")).unwrap();
+        assert_eq!(run(&script_path, &script), Some(ELEVATED_SCRIPT_CHANGED as i32));
+        assert!(!marker.exists());
+
+        std::fs::write(&script_path, &script).unwrap();
+        assert_eq!(run(&script_path, &script), Some(0));
+        assert!(marker.exists());
+
+        let failing = "$ErrorActionPreference = 'Stop'\nthrow 'no'\n";
+        std::fs::write(&script_path, failing).unwrap();
+        assert_eq!(run(&script_path, failing), Some(1));
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

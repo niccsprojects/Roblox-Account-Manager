@@ -56,7 +56,7 @@ pub fn replace(src: &Path, dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn create_private(path: &Path) -> std::io::Result<File> {
+pub fn create_private(path: &Path) -> std::io::Result<File> {
     let mut options = File::options();
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]

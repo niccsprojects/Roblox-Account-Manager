@@ -3,21 +3,19 @@
 mod api;
 mod chromium;
 mod data;
-#[cfg(feature = "nexus")]
-mod nexus;
 mod platform;
-#[cfg(any(feature = "nexus", feature = "webserver"))]
+#[cfg(feature = "webserver")]
 mod request_origin;
 #[cfg(target_os = "windows")]
 mod webview_recovery;
 
 use api::batch::ImageCache;
-use data::accounts::{get_account_data_path, AccountStore};
+use data::accounts::AccountStore;
 use data::crypto;
-use data::scripts::{get_scripts_path, ScriptStore};
+use data::scripts::ScriptStore;
 use data::settings::{
-    get_settings_path, get_theme_path, get_theme_presets_path, SettingsStore, ThemePresetStore,
-    ThemeStore,
+    get_account_data_path, get_scripts_path, get_settings_path, get_theme_path,
+    get_theme_presets_path, SettingsStore, ThemePresetStore, ThemeStore,
 };
 use data::versions::{get_versions_catalog_path, VersionsCatalogStore};
 use std::collections::{HashMap, HashSet};
@@ -38,6 +36,7 @@ include!("commands/launch_slot.rs");
 include!("commands/botting.rs");
 include!("commands/generators.rs");
 include!("commands/launch.rs");
+include!("commands/quit.rs");
 include!("commands/window_arrange.rs");
 include!("commands/afk.rs");
 include!("commands/scheduled_close.rs");
@@ -194,6 +193,8 @@ pub fn run() {
         .manage(UpdaterRuntimeState::default())
         .manage(chromium::ChromiumManager::new())
         .setup(|app| {
+            data::location::restart_for_postponed_move(&app.env());
+
             #[cfg(target_os = "windows")]
             webview_recovery::start_watchdog(app.handle().clone());
 
@@ -219,15 +220,11 @@ pub fn run() {
                 .menu(&menu)
                 .on_menu_event(
                     |app: &AppHandle<Wry>, event: MenuEvent| match event.id().as_ref() {
-                        "show" => {
-                            if let Some(w) = app.get_webview_window("main") {
-                                let _ = w.show();
-                                let _ = w.unminimize();
-                                let _ = w.set_focus();
-                            }
-                        }
+                        "show" => show_main_window(app),
                         "quit" => {
-                            app.exit(0);
+                            if may_quit(app) {
+                                app.exit(0);
+                            }
                         }
                         _ => {}
                     },
@@ -239,37 +236,13 @@ pub fn run() {
                         ..
                     } = event
                     {
-                        let app = tray.app_handle();
-                        if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.show();
-                            let _ = w.unminimize();
-                            let _ = w.set_focus();
-                        }
+                        show_main_window(tray.app_handle());
                     }
                 })
                 .build(app)?;
 
-            #[cfg(any(feature = "nexus", feature = "webserver"))]
+            #[cfg(feature = "webserver")]
             let settings = app.state::<SettingsStore>();
-            #[cfg(feature = "nexus")]
-            if settings.get_bool("AccountControl", "StartOnLaunch") {
-                let handle = app.handle().clone();
-                let port = settings
-                    .get_int("AccountControl", "NexusPort")
-                    .unwrap_or(5242) as u16;
-                let allow_external =
-                    settings.get_bool("AccountControl", "AllowExternalConnections");
-                tauri::async_runtime::spawn(async move {
-                    match nexus::websocket::nexus()
-                        .start(port, allow_external, handle)
-                        .await
-                    {
-                        Ok(port) => eprintln!("Nexus server started on port {}", port),
-                        Err(e) => eprintln!("Failed to start Nexus server: {}", e),
-                    }
-                });
-            }
-
             #[cfg(feature = "webserver")]
             if settings.get_bool("Developer", "EnableWebServer") {
                 let handle = app.handle().clone();
@@ -290,6 +263,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             frontend_ready,
+            answer_quit,
             get_platform_capabilities,
             data::accounts::get_accounts,
             data::accounts::save_accounts,
@@ -372,11 +346,12 @@ pub fn run() {
             launch_roblox,
             launch_multiple,
             cancel_launch,
-            next_account,
             start_botting_mode,
             stop_botting_mode,
             get_botting_mode_status,
             add_botting_accounts,
+            set_botting_account_targets,
+            remove_botting_accounts,
             set_botting_player_accounts,
             botting_account_action,
             start_generator,
@@ -432,26 +407,27 @@ pub fn run() {
             start_web_server,
             stop_web_server,
             get_web_server_status,
-            start_nexus_server,
-            stop_nexus_server,
-            get_nexus_status,
-            get_nexus_accounts,
-            add_nexus_account,
-            remove_nexus_accounts,
-            update_nexus_account,
-            nexus_send_command,
-            nexus_send_to_all,
-            get_nexus_log,
-            clear_nexus_log,
-            get_nexus_elements,
-            set_nexus_element_value,
-            export_nexus_lua,
             open_repo_url,
             sync_windows_navbar_theme,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| match event {
+            tauri::RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::CloseRequested { api, .. },
+                ..
+            } if label == "main" => {
+                let settings = app.state::<SettingsStore>();
+                if settings.get_bool("General", "MinimizeToTray") {
+                    api.prevent_close();
+                    if let Some(window) = app.get_webview_window("main") {
+                        let _ = window.hide();
+                    }
+                } else if !may_quit(app) {
+                    api.prevent_close();
+                }
+            }
             tauri::RunEvent::ExitRequested { .. } => {
                 #[cfg(target_os = "windows")]
                 cleanup_multi_roblox_on_exit(app);

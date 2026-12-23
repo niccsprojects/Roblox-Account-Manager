@@ -64,12 +64,32 @@ fn persist_cookie_update(state: &AccountStore, user_id: i64, new_cookie: &str) -
     }
 }
 
+async fn mark_session_if_dead(state: &AccountStore, user_id: i64, cookie: &str) {
+    let dead = matches!(
+        api::auth::validate_cookie(cookie).await,
+        Err(error) if is_auth_session_error(&error)
+    );
+    if dead {
+        let _ = state.modify(user_id, |account| {
+            if account.security_token == cookie {
+                account.valid = false;
+            }
+        });
+    }
+}
+
 async fn refresh_account_session(state: &AccountStore, user_id: i64) -> Result<String, String> {
     let account = mark_refresh_attempt(state, user_id)?;
-    let result = api::auth::log_out_other_sessions(&account.security_token).await?;
-    if !result.success {
-        return Err(session_relogin_error());
-    }
+    let result = match api::auth::log_out_other_sessions(&account.security_token).await {
+        Ok(result) if result.success => result,
+        outcome => {
+            let error = outcome.err().unwrap_or_else(session_relogin_error);
+            if error == session_relogin_error() || is_auth_session_error(&error) {
+                mark_session_if_dead(state, user_id, &account.security_token).await;
+            }
+            return Err(error);
+        }
+    };
     let new_cookie = result
         .new_cookie
         .filter(|cookie| !cookie.trim().is_empty())

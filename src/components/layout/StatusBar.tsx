@@ -118,6 +118,23 @@ export function StatusBar() {
               <span className="text-cyan-200/90">{t("next")} {afkLabel}</span>
             </span>
           )}
+          {store.launchProgress?.mode === "multi" && (
+            <span className="theme-muted inline-flex items-center gap-1 shrink-0">
+              <span className="w-2 h-2 rounded-full bg-[var(--accent-color)] animate-pulse" />
+              <span className="text-[var(--panel-fg)]">
+                {t("Joining {{current}}/{{total}}", {
+                  current: store.launchProgress.current,
+                  total: store.launchProgress.total,
+                })}
+              </span>
+              <button
+                onClick={() => void store.cancelLaunch()}
+                className="ml-1 hover:text-[var(--panel-fg)] hover:underline underline-offset-2"
+              >
+                {t("Stop")}
+              </button>
+            </span>
+          )}
           {scheduledClose && (
             <span className="theme-muted inline-flex items-center gap-1 shrink-0">
               <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />

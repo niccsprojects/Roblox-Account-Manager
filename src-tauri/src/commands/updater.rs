@@ -21,14 +21,6 @@ struct UpdaterCheckResponse {
     portable: bool,
 }
 
-fn is_portable_build(bundle: Option<tauri::utils::config::BundleType>) -> bool {
-    bundle.is_none()
-}
-
-fn running_portable_build() -> bool {
-    is_portable_build(tauri::utils::platform::bundle_type())
-}
-
 fn release_page_url(version: &str) -> String {
     let releases = "https://github.com/niccsprojects/Roblox-Account-Manager/releases";
     match parse_semver(version) {
@@ -108,6 +100,23 @@ fn select_preferred_update(
     }
 }
 
+fn running_feature_channel() -> &'static str {
+    if cfg!(feature = "webserver") {
+        "nexus-ws"
+    } else {
+        "standard"
+    }
+}
+
+fn offers_version(
+    current: &semver::Version,
+    remote: &semver::Version,
+    switches_variant: bool,
+) -> bool {
+    let release = |v: &semver::Version| (v.major, v.minor, v.patch);
+    remote > current || (switches_variant && release(remote) == release(current))
+}
+
 async fn check_update_for_channel(
     app: &tauri::AppHandle,
     release_channel: &str,
@@ -116,10 +125,14 @@ async fn check_update_for_channel(
     use tauri_plugin_updater::UpdaterExt;
 
     let endpoint = build_manifest_endpoint(release_channel, feature_channel)?;
+    let switches_variant = feature_channel != running_feature_channel();
     let updater = app
         .updater_builder()
         .endpoints(vec![endpoint])
         .map_err(|e| format!("Failed to configure updater endpoint: {}", e))?
+        .version_comparator(move |current, remote| {
+            offers_version(&current, &remote.version, switches_variant)
+        })
         .build()
         .map_err(|e| format!("Failed to initialize updater: {}", e))?;
 
@@ -148,7 +161,9 @@ async fn check_for_updates_with_channels(
         release_channel.as_deref().unwrap_or("beta"),
     );
     let normalized_feature = normalize_updater_feature_channel(
-        feature_channel.as_deref().unwrap_or("standard"),
+        feature_channel
+            .as_deref()
+            .unwrap_or(running_feature_channel()),
     );
 
     let primary_update = check_update_for_channel(&app, normalized_release, normalized_feature).await?;
@@ -192,7 +207,7 @@ async fn check_for_updates_with_channels(
         body: item.body.unwrap_or_default(),
         release_channel: resolved_release_channel,
         feature_channel: resolved_feature_channel,
-        portable: running_portable_build(),
+        portable: data::location::is_portable(),
     }))
 }
 
@@ -244,7 +259,7 @@ fn open_update_release_page(
 
 #[tauri::command]
 fn install_selected_update(updater_state: tauri::State<'_, UpdaterRuntimeState>) -> Result<(), String> {
-    if running_portable_build() {
+    if data::location::is_portable() {
         return Err("The portable version cannot install updates".into());
     }
     let pending_update = {
@@ -285,14 +300,19 @@ fn install_selected_update(updater_state: tauri::State<'_, UpdaterRuntimeState>)
 #[cfg(test)]
 mod updater_tests {
     use super::*;
-    use tauri::utils::config::BundleType;
 
     #[test]
-    fn only_a_build_without_bundle_type_is_portable() {
-        assert!(is_portable_build(None));
-        assert!(!is_portable_build(Some(BundleType::Msi)));
-        assert!(!is_portable_build(Some(BundleType::Nsis)));
-        assert!(!is_portable_build(Some(BundleType::App)));
+    fn the_other_variant_is_offered_for_the_same_release_but_never_an_older_one() {
+        let version = |v: &str| parse_semver(v).unwrap();
+        let current = version("4.9.0");
+        assert!(!offers_version(&current, &version("4.9.0-beta"), false));
+        assert!(offers_version(&current, &version("4.9.0-beta"), true));
+        assert!(offers_version(&current, &version("4.9.1-beta"), false));
+        assert!(!offers_version(&current, &version("4.8.0"), true));
+        assert_ne!(
+            normalize_updater_feature_channel("standard"),
+            normalize_updater_feature_channel("nexus-ws")
+        );
     }
 
     #[test]

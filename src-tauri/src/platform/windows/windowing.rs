@@ -29,6 +29,38 @@ pub fn find_main_window(target_pid: u32) -> Option<HWND> {
     }
 }
 
+struct TitledWindowSearch<'a> {
+    pid: u32,
+    matches: &'a dyn Fn(&str) -> bool,
+    found: Option<HWND>,
+}
+
+unsafe extern "system" fn titled_window_callback(hwnd: HWND, lparam: isize) -> i32 {
+    let search = &mut *(lparam as *mut TitledWindowSearch);
+    let mut pid = 0u32;
+    GetWindowThreadProcessId(hwnd, &mut pid);
+    if pid == search.pid
+        && IsWindowVisible(hwnd) != 0
+        && (search.matches)(&get_window_title(hwnd))
+    {
+        search.found = Some(hwnd);
+        return 0;
+    }
+    1
+}
+
+pub fn find_window_by_title(pid: u32, matches: impl Fn(&str) -> bool) -> Option<HWND> {
+    let mut search = TitledWindowSearch {
+        pid,
+        matches: &matches,
+        found: None,
+    };
+    unsafe {
+        EnumWindows(Some(titled_window_callback), &mut search as *mut _ as isize);
+    }
+    search.found
+}
+
 pub fn get_window_position(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
     unsafe {
         if IsIconic(hwnd) != 0 {
@@ -50,6 +82,22 @@ pub fn get_window_position(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
 
 pub fn set_window_position(hwnd: HWND, x: i32, y: i32, w: i32, h: i32) -> bool {
     unsafe { MoveWindow(hwnd, x, y, w, h, 1) != 0 }
+}
+
+fn is_on_a_monitor(x: i32, y: i32, w: i32, h: i32) -> bool {
+    use windows_sys::Win32::Graphics::Gdi::{MonitorFromRect, MONITOR_DEFAULTTONULL};
+
+    let title_bar = RECT {
+        left: x,
+        top: y,
+        right: x.saturating_add(w),
+        bottom: y.saturating_add(h.min(40)),
+    };
+    unsafe { !MonitorFromRect(&title_bar, MONITOR_DEFAULTTONULL).is_null() }
+}
+
+pub fn restore_window_position(hwnd: HWND, x: i32, y: i32, w: i32, h: i32) -> bool {
+    w > 0 && h > 0 && is_on_a_monitor(x, y, w, h) && set_window_position(hwnd, x, y, w, h)
 }
 
 pub fn minimize_window(hwnd: HWND) -> bool {
@@ -76,6 +124,12 @@ fn wait_for_process_exit(pid: u32, timeout: Duration) -> bool {
 
 fn is_roblox_pid_alive(pid: u32) -> bool {
     get_roblox_pids().contains(&pid)
+}
+
+pub fn ask_window_to_close(hwnd: HWND) {
+    unsafe {
+        PostMessageW(hwnd, WM_CLOSE, 0, 0);
+    }
 }
 
 pub fn get_foreground_hwnd() -> HWND {
@@ -139,5 +193,18 @@ pub fn get_process_memory_mb(pid: u32) -> Option<u64> {
         } else {
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod windowing_tests {
+    use super::*;
+
+    #[test]
+    fn a_position_outside_every_monitor_is_not_restored() {
+        assert!(is_on_a_monitor(0, 0, 800, 600));
+        assert!(!is_on_a_monitor(-32000, -32000, 160, 28));
+        assert!(!is_on_a_monitor(100_000, 0, 800, 600));
+        assert!(!restore_window_position(std::ptr::null_mut(), 0, 0, 0, 0));
     }
 }

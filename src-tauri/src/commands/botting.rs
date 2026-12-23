@@ -1,13 +1,17 @@
 #[cfg(target_os = "windows")]
+const BOTTING_STOPPED: &str = "Auto Rejoin was stopped";
+
+#[cfg(target_os = "windows")]
 async fn launch_account_for_cycle(
     app: &tauri::AppHandle,
     user_id: i64,
-    place_id: i64,
-    job_id: &str,
-    launch_data: &str,
+    target: &LaunchTarget,
     is_player: bool,
+    session: &BottingSession,
 ) -> Result<(), String> {
     use platform::windows;
+
+    let stopped = || session.stop_flag.load(Ordering::SeqCst);
 
     let launch_profile = {
         let settings = app.state::<SettingsStore>();
@@ -59,7 +63,7 @@ async fn launch_account_for_cycle(
     };
     let use_old_join = configured_old_join || resolved_version_id.is_some();
 
-    let resolved_launch = resolve_launch_job(job_id, false, "");
+    let resolved_launch = resolve_launch_job(&target.job_id, false, "");
 
     let tracker_check = windows::tracker();
     let _ = tracker_check.cleanup_dead_processes();
@@ -119,7 +123,7 @@ async fn launch_account_for_cycle(
         let state = app.state::<AccountStore>();
         run_with_session_retry(state.inner(), user_id, |cookie| {
             let resolved_launch = resolved_launch.clone();
-            async move { resolve_private_join(&cookie, place_id, &resolved_launch).await }
+            async move { resolve_private_join(&cookie, target.place_id, &resolved_launch).await }
         })
         .await?
     };
@@ -130,6 +134,9 @@ async fn launch_account_for_cycle(
     };
 
     let slot = LaunchSlot::acquire().await;
+    if stopped() || !session.is_launching(user_id) {
+        return Err(BOTTING_STOPPED.into());
+    }
 
     let launch_result = if use_old_join {
         windows::launch_old_join_from(
@@ -137,7 +144,7 @@ async fn launch_account_for_cycle(
             &ticket,
             private_join.place_id,
             &resolved_launch.job_id,
-            launch_data,
+            &target.launch_data,
             false,
             private_join.use_private_join,
             &private_join.access_code,
@@ -150,7 +157,7 @@ async fn launch_account_for_cycle(
             private_join.place_id,
             &resolved_launch.job_id,
             &browser_tracker_id,
-            launch_data,
+            &target.launch_data,
             false,
             private_join.use_private_join,
             &private_join.access_code,
@@ -172,6 +179,19 @@ async fn launch_account_for_cycle(
     };
 
     tracker.track_with_version(user_id, pid, browser_tracker_id, resolved_version_id.clone());
+    let is_main = session
+        .config
+        .lock()
+        .map_or(is_player, |cfg| cfg.player_user_ids.contains(&user_id));
+    session.remember_launched(user_id, pid);
+    let stop_and_close = stopped() && !is_main && session.close_on_stop.load(Ordering::SeqCst);
+    if !session.is_launching(user_id) && session.keeps_client_after_removal(user_id) {
+        return Err(BOTTING_STOPPED.into());
+    }
+    if stop_and_close || !session.is_launching(user_id) {
+        let _ = tracker.kill_for_user_async(user_id).await;
+        return Err(BOTTING_STOPPED.into());
+    }
     let pids_before = slot.release();
     if let Some(version_id) = resolved_version_id.as_deref() {
         if let Some((channel, hash)) = version_id.split_once(':') {
@@ -200,14 +220,42 @@ async fn launch_account_for_cycle(
 }
 
 #[cfg(target_os = "windows")]
-async fn run_botting_session(
-    app: tauri::AppHandle,
-    session_id: u64,
-    stop_flag: Arc<AtomicBool>,
-    stopped_notify: Arc<tokio::sync::Notify>,
-    config: Arc<Mutex<BottingConfig>>,
-    accounts: Arc<Mutex<HashMap<i64, BottingAccountRuntime>>>,
+async fn launch_session_account(
+    app: &tauri::AppHandle,
+    session: &BottingSession,
+    user_id: i64,
+    cooldowns: &mut HashMap<i64, std::time::Instant>,
 ) {
+    let Some((cfg, target)) = session.begin_launch(user_id) else {
+        return;
+    };
+    let is_player = cfg.player_user_ids.contains(&user_id);
+    let result = launch_account_for_cycle(app, user_id, &target, is_player, session).await;
+    if result.is_err() && session.stop_flag.load(Ordering::SeqCst) {
+        return;
+    }
+    if !session.end_launch(user_id, &result, cooldowns, now_ms()) {
+        return;
+    }
+    let _ = app.emit(
+        "botting-account-cycle",
+        serde_json::json!({
+            "userId": user_id,
+            "ok": result.is_ok(),
+            "error": result.err(),
+        }),
+    );
+    emit_botting_status(app);
+}
+
+#[cfg(target_os = "windows")]
+async fn run_botting_session(app: tauri::AppHandle, session: BottingSession) {
+    let BottingSession {
+        stop_flag,
+        config,
+        accounts,
+        ..
+    } = &session;
     let initial_user_ids = config
         .lock()
         .map(|c| c.user_ids.clone())
@@ -220,7 +268,7 @@ async fn run_botting_session(
             break;
         }
 
-        let mut skip_launch = false;
+        let mut skip_launch = true;
         if let Ok(mut map) = accounts.lock() {
             if let Some(entry) = map.get_mut(uid) {
                 if entry.disconnected {
@@ -231,8 +279,8 @@ async fn run_botting_session(
                     };
                     entry.next_restart_at_ms = None;
                     entry.player_grace_until_ms = None;
-                    skip_launch = true;
                 } else {
+                    skip_launch = false;
                     entry.phase = "launching";
                     entry.last_error = None;
                 }
@@ -267,73 +315,10 @@ async fn run_botting_session(
             break;
         }
 
-        let is_player = cfg.player_user_ids.contains(uid);
-        let launch_result = launch_account_for_cycle(
-            &app,
-            *uid,
-            cfg.place_id,
-            &cfg.job_id,
-            &cfg.launch_data,
-            is_player,
-        )
-        .await;
-        let now = now_ms();
-        let launch_ok = launch_result.is_ok();
-        let launch_error = launch_result.err();
-
-        if let Ok(mut map) = accounts.lock() {
-            if let Some(entry) = map.get_mut(uid) {
-                if launch_ok {
-                    auth429_cooldowns.remove(uid);
-                    entry.retry_count = 0;
-                    entry.last_error = None;
-                    if entry.is_player {
-                        entry.phase = "running-player";
-                        entry.next_restart_at_ms = None;
-                        entry.player_grace_until_ms = None;
-                    } else {
-                        entry.phase = "running";
-                        entry.next_restart_at_ms =
-                            Some(now + (cfg.interval_minutes as i64 * 60_000));
-                    }
-                } else {
-                    entry.retry_count = entry.retry_count.saturating_add(1);
-                    let mut delay = backoff_delay_seconds(
-                        cfg.retry_base_seconds,
-                        entry.retry_count,
-                        cfg.retry_max,
-                    ) as i64;
-                    let is_429 = launch_error
-                        .as_ref()
-                        .map(|e| is_429_related_error(e))
-                        .unwrap_or(false);
-                    if is_429 {
-                        delay = delay
-                            .max(45)
-                            .max((cfg.launch_delay_seconds as i64).saturating_mul(2));
-                        auth429_cooldowns.insert(
-                            *uid,
-                            std::time::Instant::now()
-                                + std::time::Duration::from_secs(delay as u64),
-                        );
-                    } else {
-                        auth429_cooldowns.remove(uid);
-                    }
-                    entry.phase = "retry-backoff";
-                    entry.last_error = launch_error.clone();
-                    entry.next_restart_at_ms = Some(now + delay * 1000);
-                }
-            }
+        if !session.check_account(*uid, |entry| !entry.disconnected) {
+            continue;
         }
-        let _ = app.emit(
-            "botting-account-cycle",
-            serde_json::json!({
-                "userId": uid,
-                "ok": launch_ok,
-                "error": launch_error,
-            }),
-        );
-        emit_botting_status(&app);
+        launch_session_account(&app, &session, *uid, &mut auth429_cooldowns).await;
     }
 
     loop {
@@ -348,6 +333,7 @@ async fn run_botting_session(
         let now = now_ms();
         let tracker = platform::windows::tracker();
         let user_ids = cfg.user_ids.clone();
+        let _ = tracker.cleanup_dead_processes();
 
         for uid in user_ids {
             if stop_flag.load(Ordering::Relaxed) {
@@ -356,6 +342,7 @@ async fn run_botting_session(
 
             let mut should_launch = false;
             let mut skip_for_player = false;
+            let mut crashed = false;
             if let Ok(mut map) = accounts.lock() {
                 if let Some(entry) = map.get_mut(&uid) {
                     if entry.disconnected {
@@ -385,6 +372,11 @@ async fn run_botting_session(
                         }
                         entry.next_restart_at_ms = None;
                         skip_for_player = true;
+                    } else if matches!(entry.phase, "running" | "player-grace")
+                        && tracker.take_exited(uid)
+                    {
+                        schedule_after_crash(entry, &cfg, now_ms());
+                        crashed = true;
                     } else if let Some(next_ms) = entry.next_restart_at_ms {
                         if now >= next_ms {
                             entry.phase = "restarting";
@@ -396,6 +388,9 @@ async fn run_botting_session(
                             Some(now + (cfg.interval_minutes as i64 * 60_000));
                     }
                 }
+            }
+            if crashed {
+                emit_botting_status(&app);
             }
             if skip_for_player || !should_launch {
                 continue;
@@ -421,6 +416,9 @@ async fn run_botting_session(
             wait_for_launch_slot(&mut last_launch_at, cfg.launch_delay_seconds).await;
             if stop_flag.load(Ordering::Relaxed) {
                 break;
+            }
+            if !session.check_account(uid, |entry| entry.is_still_due(now_ms())) {
+                continue;
             }
             let closed = tracker.kill_for_user_graceful_async(uid, 4500).await;
             if !closed {
@@ -454,88 +452,7 @@ async fn run_botting_session(
             }
             tokio::time::sleep(std::time::Duration::from_millis(450)).await;
 
-            let is_player = cfg.player_user_ids.contains(&uid);
-            let launch_result = launch_account_for_cycle(
-                &app,
-                uid,
-                cfg.place_id,
-                &cfg.job_id,
-                &cfg.launch_data,
-                is_player,
-            )
-            .await;
-            let now_after = now_ms();
-            let launch_ok = launch_result.is_ok();
-            let launch_error = launch_result.err();
-
-            if let Ok(mut map) = accounts.lock() {
-                if let Some(entry) = map.get_mut(&uid) {
-                    let restart_keep_schedule = entry.manual_restart_keep_schedule;
-                    let saved_restart_due = entry.manual_restart_saved_next_restart_at_ms;
-                    if launch_ok {
-                        auth429_cooldowns.remove(&uid);
-                        entry.retry_count = 0;
-                        entry.last_error = None;
-                        entry.player_grace_until_ms = None;
-                        if is_player {
-                            entry.is_player = true;
-                            entry.disconnected = false;
-                            entry.phase = "running-player";
-                            entry.next_restart_at_ms = None;
-                        } else {
-                            entry.is_player = false;
-                            entry.disconnected = false;
-                            entry.phase = "running";
-                            let default_due = now_after + (cfg.interval_minutes as i64 * 60_000);
-                            entry.next_restart_at_ms = Some(if restart_keep_schedule {
-                                saved_restart_due.unwrap_or(default_due)
-                            } else {
-                                default_due
-                            });
-                        }
-                        entry.manual_restart_pending = false;
-                        entry.manual_restart_keep_schedule = false;
-                        entry.manual_restart_saved_next_restart_at_ms = None;
-                    } else {
-                        entry.retry_count = entry.retry_count.saturating_add(1);
-                        let mut delay = backoff_delay_seconds(
-                            cfg.retry_base_seconds,
-                            entry.retry_count,
-                            cfg.retry_max,
-                        ) as i64;
-                        let is_429 = launch_error
-                            .as_ref()
-                            .map(|e| is_429_related_error(e))
-                            .unwrap_or(false);
-                        if is_429 {
-                            delay = delay
-                                .max(45)
-                                .max((cfg.launch_delay_seconds as i64).saturating_mul(2));
-                            auth429_cooldowns.insert(
-                                uid,
-                                std::time::Instant::now()
-                                    + std::time::Duration::from_secs(delay as u64),
-                            );
-                        } else {
-                            auth429_cooldowns.remove(&uid);
-                        }
-                        entry.phase = "retry-backoff";
-                        entry.last_error = launch_error.clone();
-                        entry.next_restart_at_ms = Some(now_after + delay * 1000);
-                        entry.is_player = is_player;
-                    }
-                }
-            }
-
-            let _ = app.emit(
-                "botting-account-cycle",
-                serde_json::json!({
-                    "userId": uid,
-                    "ok": launch_ok,
-                    "error": launch_error,
-                }),
-            );
-            emit_botting_status(&app);
+            launch_session_account(&app, &session, uid, &mut auth429_cooldowns).await;
         }
 
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
@@ -543,12 +460,12 @@ async fn run_botting_session(
 
     let should_clear = BOTTING_MANAGER
         .get_session()
-        .map(|s| s.id == session_id)
+        .map(|s| s.id == session.id)
         .unwrap_or(false);
     if should_clear {
         BOTTING_MANAGER.replace_session(None);
     }
-    stopped_notify.notify_waiters();
+    session.stopped_notify.notify_waiters();
     let _ = app.emit("botting-stopped", serde_json::json!({}));
     emit_botting_status(&app);
 }
@@ -567,9 +484,10 @@ async fn start_botting_mode(
     interval_minutes: i64,
     launch_delay_seconds: i64,
     player_grace_minutes: i64,
+    account_targets: Option<Vec<AccountTarget>>,
 ) -> Result<BottingStatusPayload, String> {
-    if user_ids.len() < 2 {
-        return Err("Select at least two accounts for Auto Rejoin".into());
+    if user_ids.is_empty() {
+        return Err("Select at least one account for Auto Rejoin".into());
     }
     if place_id <= 0 {
         return Err("Place ID must be greater than 0".into());
@@ -585,9 +503,8 @@ async fn start_botting_mode(
             dedup.push(id);
         }
     }
-    if dedup.len() < 2 {
-        return Err("Select at least two unique accounts for Auto Rejoin".into());
-    }
+    let account_targets =
+        validate_account_targets(account_targets.unwrap_or_default(), |id| dedup.contains(&id))?;
 
     let mut player_set = HashSet::new();
     for uid in player_user_ids {
@@ -645,52 +562,31 @@ async fn start_botting_mode(
         retry_max,
         retry_base_seconds,
         player_grace_minutes,
+        account_targets,
     };
 
     let mut runtime_map = HashMap::new();
     for uid in &dedup {
         let is_player = cfg.player_user_ids.contains(uid);
-        runtime_map.insert(
-            *uid,
-            BottingAccountRuntime {
-                user_id: *uid,
-                is_player,
-                disconnected: false,
-                manual_restart_pending: false,
-                manual_restart_keep_schedule: false,
-                manual_restart_saved_next_restart_at_ms: None,
-                phase: if is_player { "queued-player" } else { "queued" },
-                retry_count: 0,
-                next_restart_at_ms: None,
-                player_grace_until_ms: None,
-                last_error: None,
-            },
-        );
+        let phase = if is_player { "queued-player" } else { "queued" };
+        runtime_map.insert(*uid, BottingAccountRuntime::new(*uid, is_player, phase));
     }
 
-    let session_id = BOTTING_MANAGER.next_session_id();
-    let stop_flag = Arc::new(AtomicBool::new(false));
-    let stopped_notify = Arc::new(tokio::sync::Notify::new());
     let session = BottingSession {
-        id: session_id,
-        stop_flag: stop_flag.clone(),
-        stopped_notify: stopped_notify.clone(),
+        id: BOTTING_MANAGER.next_session_id(),
+        stop_flag: Arc::new(AtomicBool::new(false)),
+        close_on_stop: Arc::new(AtomicBool::new(false)),
+        stopped_notify: Arc::new(tokio::sync::Notify::new()),
         started_at_ms: now_ms(),
         config: Arc::new(Mutex::new(cfg)),
         accounts: Arc::new(Mutex::new(runtime_map)),
+        removed_open: Arc::default(),
     };
 
     BOTTING_MANAGER.replace_session(Some(session.clone()));
     emit_botting_status(&app);
 
-    tokio::spawn(run_botting_session(
-        app.clone(),
-        session_id,
-        stop_flag,
-        stopped_notify,
-        session.config.clone(),
-        session.accounts.clone(),
-    ));
+    tokio::spawn(run_botting_session(app.clone(), session));
 
     Ok(current_botting_status())
 }
@@ -709,29 +605,25 @@ async fn start_botting_mode(
     _interval_minutes: i64,
     _launch_delay_seconds: i64,
     _player_grace_minutes: i64,
+    _account_targets: Option<Vec<AccountTarget>>,
 ) -> Result<BottingStatusPayload, String> {
     Err("Auto Rejoin is only supported on Windows".into())
 }
 
 #[cfg(target_os = "windows")]
 #[tauri::command]
-fn stop_botting_mode(app: tauri::AppHandle, close_bot_accounts: bool) -> Result<(), String> {
-    let session = BOTTING_MANAGER.get_session();
-    if let Some(session) = session {
-        session.stop_flag.store(true, Ordering::Relaxed);
+async fn stop_botting_mode(app: tauri::AppHandle, close_bot_accounts: bool) -> Result<(), String> {
+    if let Some(session) = BOTTING_MANAGER.get_session() {
+        session
+            .close_on_stop
+            .store(close_bot_accounts, Ordering::SeqCst);
+        session.stop_flag.store(true, Ordering::SeqCst);
+        BOTTING_MANAGER.replace_session(None);
         if close_bot_accounts {
             let cfg = session.config.lock().map_err(|e| e.to_string())?.clone();
-            let tracker = platform::windows::tracker();
-            let keep_player_pids: Vec<u32> = cfg
-                .player_user_ids
-                .iter()
-                .filter_map(|uid| tracker.get_pid(*uid))
-                .collect();
-
-            let _ = platform::windows::kill_all_roblox_except(&keep_player_pids);
-            let _ = tracker.cleanup_dead_processes();
+            let players = cfg.player_user_ids;
+            close_clients(cfg.user_ids.into_iter().filter(|uid| !players.contains(uid))).await;
         }
-        BOTTING_MANAGER.replace_session(None);
     }
     let _ = app.emit("botting-stopped", serde_json::json!({}));
     emit_botting_status(&app);
@@ -762,6 +654,7 @@ fn add_botting_accounts(
     app: tauri::AppHandle,
     state: tauri::State<'_, AccountStore>,
     user_ids: Vec<i64>,
+    account_targets: Option<Vec<AccountTarget>>,
 ) -> Result<BottingStatusPayload, String> {
     let Some(session) = BOTTING_MANAGER.get_session() else {
         return Err("Auto Rejoin is not running".into());
@@ -787,6 +680,10 @@ fn add_botting_accounts(
         }
     }
 
+    let account_targets = validate_account_targets(account_targets.unwrap_or_default(), |id| {
+        requested.contains(&id)
+    })?;
+
     let tracker = platform::windows::tracker();
     let now = now_ms();
 
@@ -806,6 +703,11 @@ fn add_botting_accounts(
     if to_add.is_empty() {
         return Err("Selected accounts are already in Auto Rejoin".into());
     }
+    cfg.account_targets.extend(
+        account_targets
+            .into_iter()
+            .filter(|(id, _)| to_add.contains(id)),
+    );
 
     for uid in to_add {
         cfg.user_ids.push(uid);
@@ -825,17 +727,8 @@ fn add_botting_accounts(
         runtime_map.insert(
             uid,
             BottingAccountRuntime {
-                user_id: uid,
-                is_player: false,
-                disconnected: false,
-                manual_restart_pending: false,
-                manual_restart_keep_schedule: false,
-                manual_restart_saved_next_restart_at_ms: None,
-                phase,
-                retry_count: 0,
                 next_restart_at_ms,
-                player_grace_until_ms: None,
-                last_error: None,
+                ..BottingAccountRuntime::new(uid, false, phase)
             },
         );
     }
@@ -852,6 +745,90 @@ fn add_botting_accounts(
     _app: tauri::AppHandle,
     _state: tauri::State<'_, AccountStore>,
     _user_ids: Vec<i64>,
+    _account_targets: Option<Vec<AccountTarget>>,
+) -> Result<BottingStatusPayload, String> {
+    Err("Auto Rejoin is only supported on Windows".into())
+}
+
+#[cfg(target_os = "windows")]
+#[tauri::command]
+fn set_botting_account_targets(
+    app: tauri::AppHandle,
+    targets: Vec<AccountTarget>,
+    clear_user_ids: Option<Vec<i64>>,
+    relaunch: Option<bool>,
+) -> Result<BottingStatusPayload, String> {
+    let Some(session) = BOTTING_MANAGER.get_session() else {
+        return Err("Auto Rejoin is not running".into());
+    };
+    let tracker = platform::windows::tracker();
+    session.set_account_targets(
+        targets,
+        clear_user_ids.unwrap_or_default(),
+        relaunch.unwrap_or(false),
+        |user_id| tracker.get_pid(user_id),
+        now_ms(),
+    )?;
+    emit_botting_status(&app);
+    Ok(current_botting_status())
+}
+
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+fn set_botting_account_targets(
+    _app: tauri::AppHandle,
+    _targets: Vec<AccountTarget>,
+    _clear_user_ids: Option<Vec<i64>>,
+    _relaunch: Option<bool>,
+) -> Result<BottingStatusPayload, String> {
+    Err("Auto Rejoin is only supported on Windows".into())
+}
+
+#[cfg(target_os = "windows")]
+async fn close_clients(user_ids: impl IntoIterator<Item = i64>) -> usize {
+    let mut closing = tokio::task::JoinSet::new();
+    for user_id in user_ids {
+        closing.spawn(platform::windows::tracker().kill_for_user_graceful_async(user_id, 4500));
+    }
+    let mut still_open = 0;
+    while let Some(closed) = closing.join_next().await {
+        still_open += usize::from(!closed.unwrap_or(false));
+    }
+    still_open
+}
+
+#[cfg(target_os = "windows")]
+#[tauri::command]
+async fn remove_botting_accounts(
+    app: tauri::AppHandle,
+    user_ids: Vec<i64>,
+    close_clients: bool,
+) -> Result<BottingStatusPayload, String> {
+    let Some(session) = BOTTING_MANAGER.get_session() else {
+        return Err("Auto Rejoin is not running".into());
+    };
+    session.remove_accounts(&user_ids, close_clients)?;
+    let still_open = if close_clients {
+        self::close_clients(user_ids).await
+    } else {
+        0
+    };
+    emit_botting_status(&app);
+    if still_open > 0 {
+        return Err(format!(
+            "The accounts were removed from Auto Rejoin, but {} Roblox client(s) did not close",
+            still_open
+        ));
+    }
+    Ok(current_botting_status())
+}
+
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+async fn remove_botting_accounts(
+    _app: tauri::AppHandle,
+    _user_ids: Vec<i64>,
+    _close_clients: bool,
 ) -> Result<BottingStatusPayload, String> {
     Err("Auto Rejoin is only supported on Windows".into())
 }
@@ -1008,6 +985,7 @@ fn botting_account_action(
         }
     }
 
+    let had_client = tracker.get_pid(user_id).is_some();
     if should_close {
         let _ = tracker.kill_for_user(user_id);
     }
@@ -1028,11 +1006,22 @@ fn botting_account_action(
             );
         }
 
+        if should_disconnect && should_close {
+            entry.launching = None;
+        }
+        let restart_is_running = entry.launching.is_some() && !had_client;
+
         entry.retry_count = 0;
         entry.last_error = None;
         entry.player_grace_until_ms = None;
         entry.is_player = is_player;
         entry.disconnected = should_disconnect;
+        if restart_is_running && (should_restart_loop || should_restart_client) {
+            drop(accounts);
+            emit_botting_status(&app);
+            return Ok(current_botting_status());
+        }
+        entry.relaunch_for_target = false;
         entry.manual_restart_pending = should_restart_loop || should_restart_client;
         entry.manual_restart_keep_schedule = should_restart_client && !is_player;
         entry.manual_restart_saved_next_restart_at_ms = if entry.manual_restart_keep_schedule {

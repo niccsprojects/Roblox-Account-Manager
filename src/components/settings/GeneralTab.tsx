@@ -14,7 +14,6 @@ import { useTr } from "../../i18n/text";
 import { useStore } from "../../store";
 import {
   normalizeUpdaterReleaseChannel,
-  normalizeUpdaterFeatureChannel,
 } from "../../updaterChannels";
 
 export function GeneralTab({ s }: { s: UseSettingsReturn }) {
@@ -40,9 +39,6 @@ export function GeneralTab({ s }: { s: UseSettingsReturn }) {
     typeof navigator !== "undefined" && navigator.userAgent.toLowerCase().includes("windows");
   const updaterReleaseChannel = normalizeUpdaterReleaseChannel(
     s.get("General", "UpdaterReleaseChannel", "beta")
-  );
-  const updaterFeatureChannel = normalizeUpdaterFeatureChannel(
-    s.get("General", "UpdaterFeatureChannel", "standard")
   );
 
   const [browserReady, setBrowserReady] = useState<boolean | null>(null);
@@ -75,7 +71,6 @@ export function GeneralTab({ s }: { s: UseSettingsReturn }) {
     try {
       await store.checkForUpdates(true, {
         releaseChannel: updaterReleaseChannel,
-        featureChannel: updaterFeatureChannel,
       });
     } finally {
       setCheckingUpdate(false);
@@ -127,27 +122,6 @@ export function GeneralTab({ s }: { s: UseSettingsReturn }) {
             ]}
             onChange={(value) =>
               s.set("General", "UpdaterReleaseChannel", normalizeUpdaterReleaseChannel(value))
-            }
-          />
-        </div>
-      </div>
-
-      <div className="flex items-center gap-3 py-2 px-1">
-        <div className="min-w-0">
-          <div className="text-[13px] text-zinc-300">{t("Update Feature Channel")}</div>
-          <div className="mt-0.5 text-[11px] text-zinc-500">
-            {t("Choose whether updates use the standard or Nexus/WebServer build")}
-          </div>
-        </div>
-        <div className="ml-auto min-w-[220px]">
-          <Select
-            value={updaterFeatureChannel}
-            options={[
-              { value: "standard", label: "Standard (Non-Nexus/WebServer)" },
-              { value: "nexus-ws", label: "Nexus + WebServer" },
-            ]}
-            onChange={(value) =>
-              s.set("General", "UpdaterFeatureChannel", normalizeUpdaterFeatureChannel(value))
             }
           />
         </div>

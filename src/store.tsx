@@ -1,3 +1,4 @@
+import { maskName } from "./utils/names";
 import {
   createContext,
   useContext,
@@ -29,6 +30,7 @@ import {
   type UpdaterFeatureChannel,
   normalizeUpdaterReleaseChannel,
   normalizeUpdaterFeatureChannel,
+  RUNNING_FEATURE_CHANNEL,
   getUpdaterSkipVersionKey,
 } from "./updaterChannels";
 import { addRecentJob, recordRecentGame } from "./components/server-list/types";
@@ -70,6 +72,12 @@ interface LaunchProgressState {
   userId: number | null;
 }
 
+interface LaunchReport {
+  launched: number;
+  cancelled: boolean;
+  failed: { userId: number; error: string }[];
+}
+
 export interface FollowTarget {
   userId: number;
   name: string;
@@ -105,6 +113,12 @@ export interface BrowserDownloadState {
   error: string | null;
 }
 
+export interface LaunchTarget {
+  placeId: number;
+  jobId: string;
+  launchData: string;
+}
+
 export interface BottingAccountStatus {
   userId: number;
   isPlayer: boolean;
@@ -114,10 +128,14 @@ export interface BottingAccountStatus {
   nextRestartAtMs: number | null;
   playerGraceUntilMs: number | null;
   lastError: string | null;
+  target: LaunchTarget;
+  hasOwnTarget: boolean;
+  launchedTarget: LaunchTarget | null;
 }
 
 export interface BottingStatus {
   active: boolean;
+  supportsAccountTargets: boolean;
   startedAtMs: number | null;
   placeId: number;
   jobId: string;
@@ -305,6 +323,7 @@ export interface StoreValue {
   joiningAccounts: Set<number>;
   launchActive: boolean;
   launchProgress: LaunchProgressState | null;
+  cancelLaunch: () => Promise<void>;
 
   dragState: DragState | null;
   setDragState: (s: DragState | null) => void;
@@ -373,8 +392,6 @@ export interface StoreValue {
   missingAssets: { userId: number; username: string; assetIds: number[] } | null;
   setMissingAssets: (v: { userId: number; username: string; assetIds: number[] } | null) => void;
 
-  nexusOpen: boolean;
-  setNexusOpen: (open: boolean) => void;
   scriptsOpen: boolean;
   setScriptsOpen: (open: boolean) => void;
 
@@ -496,7 +513,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const afkHotkeyBusyRef = useRef(false);
   const [versionsDialogOpen, setVersionsDialogOpen] = useState(false);
   const [missingAssets, setMissingAssets] = useState<{ userId: number; username: string; assetIds: number[] } | null>(null);
-  const [nexusOpen, setNexusOpen] = useState(false);
   const [scriptsOpen, setScriptsOpen] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<{
     version: string;
@@ -523,6 +539,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const devMode = settings?.Developer?.DevMode === "true";
   const hiddenNameLetters = parseInt(settings?.General?.HiddenNameLetters || "0") || 0;
+  const visibleNameRef = useRef((name: string) => name);
+  visibleNameRef.current = (name) => (hideUsernames ? maskName(name, hiddenNameLetters) : name);
   const showAvatarsWhenHidden = settings?.General?.ShowAvatarsWhenHidden === "true";
   const hideRobuxWhenHidden = settings?.General?.HideRobuxWhenHidden === "true";
 
@@ -1161,6 +1179,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   async function openLoginBrowser() {
     try {
       await invoke("open_login_browser");
+      addToast(tr("Sign in in the browser window. RAM adds the account when the window closes."));
     } catch (e) {
       setError(String(e));
     }
@@ -1251,6 +1270,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await launch();
     } catch (e) {
       clearSingle();
+      await loadAccounts().catch(() => {});
       setError(String(e));
       setActionStatusMessage(tr("Launch failed: {{error}}", { error: String(e) }), "error", 5000);
       throw e;
@@ -1266,7 +1286,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   function accountDisplayName(userId: number): string {
     const launchAccount = accounts.find((a) => a.UserID === userId);
-    return launchAccount?.Alias || launchAccount?.Username || String(userId);
+    return visibleNameRef.current(launchAccount?.Alias || launchAccount?.Username || String(userId));
   }
 
   async function launchFollow(userId: number, target: FollowTarget) {
@@ -1374,6 +1394,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   }
 
+  function announceLaunchReport(report: LaunchReport) {
+    if (report.launched === 0) {
+      setJoiningAccounts(new Set());
+      setLaunchProgress(null);
+    }
+    const { launched, cancelled, failed } = report;
+    if (failed.length > 0) {
+      showToast(tr("{{launched}} launched, {{failed}} failed", { launched, failed: failed.length }), true);
+    }
+    if (cancelled) {
+      showToast(tr("Launch stopped, {{count}} launched", { count: launched }), false);
+    }
+    const namesByError = new Map<string, string[]>();
+    for (const { userId, error } of failed) {
+      namesByError.set(error, [...(namesByError.get(error) ?? []), accountDisplayName(userId)]);
+    }
+    for (const [error, names] of namesByError) {
+      const shown = names.slice(0, 3).join(", ");
+      const more = names.length - 3;
+      showToast(`${more > 0 ? tr("{{names}} and {{count}} more", { names: shown, count: more }) : shown}: ${error}`, true);
+    }
+  }
+
+  async function cancelLaunch() {
+    await invoke("cancel_launch");
+    showToast(tr("Stopping after the current account..."), false);
+  }
+
   async function launchMultiple(userIds: number[], options?: LaunchMultipleOptions) {
     if (userIds.length === 0) return;
     if (userIds.length > 1 && platformCapabilities?.os === "linux" && !platformCapabilities.supportsMultiLaunch) {
@@ -1409,7 +1457,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     try {
       if (follow) {
-        const skipped = await invoke<number>("launch_multiple", {
+        const report = await invoke<LaunchReport>("launch_multiple", {
           userIds,
           placeId: directFollowJoin ? follow.placeId : follow.userId,
           jobId: directFollowJoin ? follow.jobId : "",
@@ -1418,21 +1466,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           followUserId: follow.userId,
         });
         await loadAccounts();
-        const launched = userIds.length - skipped;
-        if (directFollowJoin && follow.placeId) {
+        if (directFollowJoin && follow.placeId && report.launched > 0) {
           void recordRecentGame(follow.placeId, userIds[0], parseInt(settings?.General?.MaxRecentGames || "8") || 8).catch(() => {});
         }
-        if (launched === 0) {
-          setJoiningAccounts(new Set());
-          setLaunchProgress(null);
-        } else {
-          addToast(tr("Following {{name}} with {{count}} accounts...", { name: follow.name, count: launched }));
-        }
+        announceLaunchReport(report);
         return;
       }
 
       const pid = parseInt(placeId) || 5315046213;
-      await invoke("launch_multiple", {
+      const report = await invoke<LaunchReport>("launch_multiple", {
         userIds,
         placeId: pid,
         jobId,
@@ -1441,13 +1483,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         followUserId: null,
       });
       await loadAccounts();
+      announceLaunchReport(report);
+      if (report.launched === 0) return;
       void recordRecentGame(pid, userIds[0], parseInt(settings?.General?.MaxRecentGames || "8") || 8).catch(() => {});
       if (jobId.trim()) {
         try {
           addRecentJob(jobId.trim(), pid, parseInt(settings?.General?.MaxRecentJobs || "12") || 12);
         } catch {}
       }
-      addToast(tr("Launching {{count}} accounts...", { count: userIds.length }));
     } catch (e) {
       setJoiningAccounts(new Set());
       setLaunchProgress(null);
@@ -1868,9 +1911,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setError(null);
     try {
       if (method === "password") {
-        await invoke("set_encryption_password", {
+        const oldCopies = await invoke<string[]>("set_encryption_password", {
           password: password ?? "",
         });
+        if (oldCopies.length > 0) {
+          const folder = oldCopies.join(", ");
+          setModal({
+            title: tr("Old account file"),
+            content: tr("An older copy of your accounts in {{folder}} still opens without your password and could not be removed. Delete AccountData.json, AccountData.json.bak and AccountData.key there as administrator.", { folder }),
+          });
+        }
       } else {
         await invoke("set_encryption_password", { password: null });
       }
@@ -2087,8 +2137,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await addAccountByCookie(cookie);
       await invoke("close_login_browser").catch(() => {});
     });
+    const unlistenEmpty = listen<string | null>("browser-login-empty", ({ payload }) => {
+      if (payload) setError(payload);
+      else addToast(tr("The browser was closed without a login, no account was added"));
+    });
     return () => {
       unlisten.then((fn) => fn());
+      unlistenEmpty.then((fn) => fn());
     };
   }, []);
 
@@ -2254,6 +2309,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             ? { ...prev, active: false }
             : {
                 active: false,
+                supportsAccountTargets: true,
                 startedAtMs: null,
                 placeId: 0,
                 jobId: "",
@@ -2516,7 +2572,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       channels?.releaseChannel ?? settings?.General?.UpdaterReleaseChannel ?? "beta"
     );
     const featureChannel = normalizeUpdaterFeatureChannel(
-      channels?.featureChannel ?? settings?.General?.UpdaterFeatureChannel ?? "standard"
+      channels?.featureChannel ?? RUNNING_FEATURE_CHANNEL
     );
 
     try {
@@ -2534,7 +2590,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
 
       if (!update) {
-        if (manual) addToast(tr("No updates available"));
+        if (manual) addToast(tr(featureChannel === RUNNING_FEATURE_CHANNEL ? "No updates available" : "This version is not available right now"));
         return;
       }
 
@@ -2560,7 +2616,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [
     settings?.General?.CheckForUpdates,
-    settings?.General?.UpdaterFeatureChannel,
     settings?.General?.UpdaterReleaseChannel,
     addToast,
   ]);
@@ -2596,7 +2651,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       date: new Date().toISOString(),
       body: previewBody,
       releaseChannel: "beta",
-      featureChannel: "standard",
+      featureChannel: RUNNING_FEATURE_CHANNEL,
       portable: false,
     });
     setUpdateDialogOpen(true);
@@ -2689,6 +2744,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     joiningAccounts,
     launchActive,
     launchProgress,
+    cancelLaunch,
     dragState,
     setDragState,
     getDragState,
@@ -2750,8 +2806,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setDefaultVersion,
     missingAssets,
     setMissingAssets,
-    nexusOpen,
-    setNexusOpen,
     scriptsOpen,
     setScriptsOpen,
     updateInfo,

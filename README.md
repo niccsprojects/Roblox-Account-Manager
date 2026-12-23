@@ -46,7 +46,7 @@ I would appreciate contributions to the project through crowdin translations int
 [![Crowdin](https://img.shields.io/badge/Crowdin-2E3340.svg?style=for-the-badge&logo=Crowdin&logoColor=white)](https://crowdin.com/project/roblox-account-manager)
 
 # Extra Features
-Extra features can be enabled by setting DevMode=false to DevMode=true in RAMSettings.ini
+Extra features can be enabled by setting DevMode=false to DevMode=true in RAMSettings.ini, see [where RAM saves its data](#q-where-does-ram-save-my-accounts-and-settings)
 Beware of the risks that you are taking if you accidentally send something to someone.
 
 If you ever want a friend to join a game using your account, make sure you have the PlaceId and JobId correctly entered, then right click an account, and click "Copy rbx-player link", DO NOT do this if someone asks you for it.
@@ -56,8 +56,8 @@ Download Roblox Account Manager from [Releases](https://github.com/niccsprojects
 
 For v4, use the latest Windows release asset (installer or portable build), then run it.
 There are two Windows asset options:
-- Recommended assets use filenames **WITHOUT** `_full-nexus-ws`
-- Full-feature assets use filenames ending in `_full-nexus-ws.exe` or `_full-nexus-ws.msi`
+- Recommended assets use filenames **WITHOUT** `_with-web-api`
+- Assets ending in `_with-web-api` also include the optional [local Web API](#developer-api). You can add or remove it later under `Settings` > `Developer`
 No .NET Framework or VC++ manual install steps are required for v4 in normal cases.
 
 If Windows SmartScreen or antivirus warns, only run builds from the official releases page and verify the publisher/release tag first.
@@ -106,6 +106,20 @@ The Windows message that a `RobloxPlayerBeta.exe` shortcut target was moved only
 ## **Q:** Why do my accounts have yellow/red dots on them?
 
 **A:** The yellow-red dots that appear on an account means that account hasn't been used in over 20 days, as that day counter goes up, the dot appears more red. You can get rid of this dot by joining a game or enabling developer mode and clicking "Get Authentication Ticket" when you right click an account (works with multiple).
+
+
+## **Q:** Where does RAM save my accounts and settings?
+
+**A:** It depends on how you run it:
+
+- **Setup and MSI:** `%LOCALAPPDATA%\Roblox Account Manager`. Paste that into the address bar of File Explorer to open it
+- **Portable version:** the folder the exe is in, so you can take it with you. Don't put it into the folder of an installed RAM, or both use the same account list
+
+If an older version kept your data in another install folder, RAM copies it over on the first start and leaves the files there. If both folders have an account list, the newer one is used and the other one is kept in a folder called `Before move` with the date. Every Windows user has their own list.
+
+When you set a password, RAM removes the old account file it copied, because it would still open without that password. A list in a `Before move` folder stays, so delete that folder yourself once you no longer need it.
+
+Your accounts are in `AccountData.json`. Without a password it only opens on the same PC, together with `AccountData.key`.
 
 
 ## **Q:** How do I backup my accounts file?
@@ -173,7 +187,6 @@ Make sure you click "Open Details" before screenshotting. Please make sure your 
 | Client Settings Overrides | Configure FPS unlock, max FPS, client volume, graphics level, and optional launch window size | Settings -> `Misc` |
 | Auto Cookie Refresh | Periodically refresh account cookies to reduce expiration issues | Settings -> `General` -> `Auto Cookie Refresh` |
 | Local Web API | Optional local HTTP API with endpoint permissions, password, and port controls | Settings -> `Developer` / `WebServer` |
-| Nexus Account Control | WebSocket-based account control panel with command routing and `Nexus.lua` export | Toolbar -> `Nexus` |
 | Script Manager | Trusted JavaScript scripts with Rust command invoke, HTTP/WebSocket, modals, custom UI elements, and live logs | Toolbar -> `Scripts` |
 | Developer Mode Tools | Enable advanced options like auth tickets, app links, and raw field editing | Settings -> `Developer` |
 | Launch Diagnostics | Identify what is holding the Roblox singleton mutex and close a conflicting legacy Roblox Account Manager from inside the app | Settings -> `Developer` -> `Launch Diagnostics` |

@@ -7,6 +7,8 @@ pub struct TrackedProcess {
     pub browser_tracker_id: String,
     #[serde(default)]
     pub version_id: Option<String>,
+    #[serde(skip)]
+    closing: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -26,7 +28,7 @@ pub struct ProcessTracker {
     watcher_session: AtomicU64,
     watcher_state_lock: Mutex<()>,
     launcher_cancelled: AtomicBool,
-    next_account: AtomicBool,
+    exited: Mutex<HashSet<i64>>,
 }
 
 impl ProcessTracker {
@@ -40,7 +42,7 @@ impl ProcessTracker {
             watcher_session: AtomicU64::new(0),
             watcher_state_lock: Mutex::new(()),
             launcher_cancelled: AtomicBool::new(false),
-            next_account: AtomicBool::new(false),
+            exited: Mutex::new(HashSet::new()),
         }
     }
 
@@ -88,6 +90,7 @@ impl ProcessTracker {
         version_id: Option<String>,
     ) {
         if let Ok(mut instances) = self.instances.lock() {
+            self.take_exited(user_id);
             if let Some(previous) = instances.insert(
                 user_id,
                 TrackedProcess {
@@ -95,6 +98,7 @@ impl ProcessTracker {
                     user_id,
                     browser_tracker_id,
                     version_id,
+                    closing: false,
                 },
             ) {
                 self.clear_job_handle_for_pid(previous.pid);
@@ -120,8 +124,40 @@ impl ProcessTracker {
 
     pub fn untrack(&self, user_id: i64) {
         if let Ok(mut instances) = self.instances.lock() {
+            self.take_exited(user_id);
             if let Some(previous) = instances.remove(&user_id) {
                 self.clear_job_handle_for_pid(previous.pid);
+            }
+        }
+    }
+
+    pub fn take_exited(&self, user_id: i64) -> bool {
+        self.exited
+            .lock()
+            .is_ok_and(|mut exited| exited.remove(&user_id))
+    }
+
+    fn set_closing(&self, user_id: i64, pid: u32, closing: bool) {
+        if let Ok(mut instances) = self.instances.lock() {
+            if let Some(process) = instances.get_mut(&user_id).filter(|p| p.pid == pid) {
+                process.closing = closing;
+            }
+        }
+    }
+
+    fn request_close(&self, user_id: i64, pid: u32) -> bool {
+        self.set_closing(user_id, pid, true);
+        let accepted = is_roblox_pid_alive(pid) && kill_process(pid).is_ok();
+        if !accepted && is_roblox_pid_alive(pid) {
+            self.set_closing(user_id, pid, false);
+        }
+        accepted
+    }
+
+    pub fn mark_all_closing(&self) {
+        if let Ok(mut instances) = self.instances.lock() {
+            for process in instances.values_mut() {
+                process.closing = true;
             }
         }
     }
@@ -178,7 +214,7 @@ impl ProcessTracker {
 
     pub fn kill_for_user(&self, user_id: i64) -> bool {
         if let Some(pid) = self.get_pid(user_id) {
-            if is_roblox_pid_alive(pid) && kill_process(pid).is_ok() {
+            if self.request_close(user_id, pid) {
                 let exited = wait_for_process_exit(pid, Duration::from_millis(1200));
                 if exited {
                     self.untrack(user_id);
@@ -200,7 +236,7 @@ impl ProcessTracker {
             return true;
         };
 
-        let exited = if is_roblox_pid_alive(pid) && kill_process(pid).is_ok() {
+        let exited = if self.request_close(user_id, pid) {
             wait_for_process_exit(pid, Duration::from_millis(timeout_ms.max(250)))
         } else {
             !is_roblox_pid_alive(pid)
@@ -280,22 +316,11 @@ impl ProcessTracker {
         self.launcher_cancelled.store(false, Ordering::Relaxed);
     }
 
-    pub fn signal_next_account(&self) {
-        self.next_account.store(true, Ordering::Relaxed);
-    }
-
-    pub fn is_next_account(&self) -> bool {
-        self.next_account.load(Ordering::Relaxed)
-    }
-
-    pub fn reset_next_account(&self) {
-        self.next_account.store(false, Ordering::Relaxed);
-    }
-
     pub fn cleanup_dead_processes(&self) -> Vec<i64> {
         let alive_pids = get_roblox_pids();
         let mut dead_user_ids = Vec::new();
         let mut dead_pids = Vec::new();
+        let mut exited_user_ids = Vec::new();
 
         if let Ok(mut instances) = self.instances.lock() {
             instances.retain(|user_id, process| {
@@ -304,9 +329,15 @@ impl ProcessTracker {
                 } else {
                     dead_user_ids.push(*user_id);
                     dead_pids.push(process.pid);
+                    if !process.closing {
+                        exited_user_ids.push(*user_id);
+                    }
                     false
                 }
             });
+            if let Ok(mut exited) = self.exited.lock() {
+                exited.extend(&exited_user_ids);
+            }
         }
 
         for pid in dead_pids {
@@ -346,5 +377,27 @@ mod tracker_tests {
         let still_running = other.try_wait().unwrap().is_none();
         let _ = other.kill();
         assert!(still_running);
+    }
+
+    #[test]
+    fn a_client_closed_by_ram_is_not_a_crash() {
+        let tracker = ProcessTracker::new();
+        for user_id in 1..=3 {
+            tracker.track(user_id, u32::MAX - user_id as u32, String::new());
+        }
+        tracker.set_closing(2, u32::MAX - 2, true);
+        tracker.set_closing(1, 1, true);
+        let mut dead = tracker.cleanup_dead_processes();
+        dead.sort();
+        assert_eq!(dead, [1, 2, 3]);
+        assert!(tracker.take_exited(1));
+        assert!(!tracker.take_exited(1));
+        assert!(!tracker.take_exited(2));
+        tracker.track(3, u32::MAX - 9, String::new());
+        assert!(!tracker.take_exited(3));
+
+        tracker.mark_all_closing();
+        tracker.cleanup_dead_processes();
+        assert!(!tracker.take_exited(3));
     }
 }
