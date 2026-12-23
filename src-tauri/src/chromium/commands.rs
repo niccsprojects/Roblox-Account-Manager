@@ -270,9 +270,7 @@ fn is_signed_in_title(title: &str) -> bool {
 
 #[cfg(target_os = "windows")]
 fn signed_in_window(pid: Option<u32>) -> Option<windows_sys::Win32::Foundation::HWND> {
-    use crate::platform::windows::{find_main_window, get_window_title};
-
-    find_main_window(pid?).filter(|hwnd| is_signed_in_title(&get_window_title(*hwnd)))
+    crate::platform::windows::find_window_by_title(pid?, is_signed_in_title)
 }
 
 async fn wait_for_login_window(chromium: &ChromiumManager, attempt: u64) -> bool {

@@ -29,6 +29,38 @@ pub fn find_main_window(target_pid: u32) -> Option<HWND> {
     }
 }
 
+struct TitledWindowSearch<'a> {
+    pid: u32,
+    matches: &'a dyn Fn(&str) -> bool,
+    found: Option<HWND>,
+}
+
+unsafe extern "system" fn titled_window_callback(hwnd: HWND, lparam: isize) -> i32 {
+    let search = &mut *(lparam as *mut TitledWindowSearch);
+    let mut pid = 0u32;
+    GetWindowThreadProcessId(hwnd, &mut pid);
+    if pid == search.pid
+        && IsWindowVisible(hwnd) != 0
+        && (search.matches)(&get_window_title(hwnd))
+    {
+        search.found = Some(hwnd);
+        return 0;
+    }
+    1
+}
+
+pub fn find_window_by_title(pid: u32, matches: impl Fn(&str) -> bool) -> Option<HWND> {
+    let mut search = TitledWindowSearch {
+        pid,
+        matches: &matches,
+        found: None,
+    };
+    unsafe {
+        EnumWindows(Some(titled_window_callback), &mut search as *mut _ as isize);
+    }
+    search.found
+}
+
 pub fn get_window_position(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
     unsafe {
         if IsIconic(hwnd) != 0 {
