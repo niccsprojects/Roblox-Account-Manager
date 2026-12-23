@@ -3,6 +3,7 @@ use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::LazyLock;
 use std::time::SystemTime;
 
@@ -24,6 +25,8 @@ const VAULT_FILES: [&str; 4] = [
     "AccountData.key.bak",
 ];
 
+static MOVE_POSTPONED: AtomicBool = AtomicBool::new(false);
+
 static DATA_DIR: LazyLock<PathBuf> = LazyLock::new(|| {
     let program = program_dir();
     if is_portable() {
@@ -32,8 +35,12 @@ static DATA_DIR: LazyLock<PathBuf> = LazyLock::new(|| {
     let Some(user) = user_data_dir() else {
         return program;
     };
-    match move_data(&program, &user) {
+    match move_data_when_free(&program, &user, another_instance_runs) {
         Ok(()) => user,
+        Err(e) if e.kind() == std::io::ErrorKind::ResourceBusy => {
+            MOVE_POSTPONED.store(true, Ordering::SeqCst);
+            user
+        }
         Err(e) => {
             eprintln!("Could not move the data to {}: {}", user.display(), e);
             program
@@ -43,6 +50,36 @@ static DATA_DIR: LazyLock<PathBuf> = LazyLock::new(|| {
 
 pub fn data_dir() -> &'static Path {
     &DATA_DIR
+}
+
+pub fn move_was_postponed() -> bool {
+    MOVE_POSTPONED.load(Ordering::SeqCst)
+}
+
+#[cfg(target_os = "windows")]
+fn another_instance_runs() -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_FILE_NOT_FOUND};
+    use windows_sys::Win32::System::Threading::OpenMutexW;
+
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    let name: Vec<u16> = "com.niccdevs.roblox-account-manager-sim\0".encode_utf16().collect();
+    for _ in 0..30 {
+        unsafe {
+            let handle = OpenMutexW(SYNCHRONIZE, 0, name.as_ptr());
+            if !handle.is_null() {
+                CloseHandle(handle);
+            } else if GetLastError() == ERROR_FILE_NOT_FOUND {
+                return false;
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    true
+}
+
+#[cfg(not(target_os = "windows"))]
+fn another_instance_runs() -> bool {
+    false
 }
 
 pub fn is_portable() -> bool {
@@ -182,7 +219,16 @@ fn copy_to_staging(entries: &[PathBuf], user: &Path) -> std::io::Result<PathBuf>
     Ok(staging)
 }
 
+#[cfg(test)]
 fn move_data(program: &Path, user: &Path) -> std::io::Result<()> {
+    move_data_when_free(program, user, || false)
+}
+
+fn move_data_when_free(
+    program: &Path,
+    user: &Path,
+    in_use: impl Fn() -> bool,
+) -> std::io::Result<()> {
     fs::create_dir_all(user)?;
     let setting_aside = user.join("moving-old");
     let same_folder = fs::canonicalize(program)? == fs::canonicalize(user)?;
@@ -192,6 +238,9 @@ fn move_data(program: &Path, user: &Path) -> std::io::Result<()> {
     let lock = File::create(user.join("RAMDataMove.lock"))?;
     lock.lock()?;
     if setting_aside.exists() {
+        if in_use() {
+            return Err(std::io::ErrorKind::ResourceBusy.into());
+        }
         move_into(&data_entries(&setting_aside)?, user)?;
         fs::remove_dir(&setting_aside)?;
     }
@@ -207,6 +256,9 @@ fn move_data(program: &Path, user: &Path) -> std::io::Result<()> {
     let seen = seen_folders(user);
     if seen.iter().any(|(old, path)| path == program && *old == fingerprint) {
         return Ok(());
+    }
+    if in_use() {
+        return Err(std::io::ErrorKind::ResourceBusy.into());
     }
 
     let existing = data_entries(user)?;
@@ -370,6 +422,19 @@ mod tests {
         assert_eq!(fs::read_to_string(kept[0].join(ACCOUNT_FILE)).unwrap(), "old install");
         move_data(&dirs.program(), &dirs.user()).unwrap();
         assert_eq!(dirs.kept().len(), 1);
+    }
+
+    #[test]
+    fn nothing_is_touched_while_another_instance_runs() {
+        let dirs = Dirs::new("busy");
+        save_accounts(&dirs.user(), "in use", 100);
+        save_accounts(&dirs.program(), "newer", 10);
+        let busy = move_data_when_free(&dirs.program(), &dirs.user(), || true).unwrap_err();
+        assert_eq!(busy.kind(), std::io::ErrorKind::ResourceBusy);
+        assert_eq!(dirs.read(ACCOUNT_FILE), "in use");
+        assert!(dirs.kept().is_empty());
+        move_data(&dirs.program(), &dirs.user()).unwrap();
+        assert_eq!(dirs.read(ACCOUNT_FILE), "newer");
     }
 
     #[test]

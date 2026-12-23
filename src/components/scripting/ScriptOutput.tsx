@@ -53,7 +53,7 @@ export function ScriptOutput({ logs, onClear }: { logs: ScriptLogEntry[]; onClea
           if (atEnd || movedUp) setFollowing(atEnd);
         }}
         style={{ overflowAnchor: following ? "none" : "auto" }}
-        className="min-h-0 flex-1 overflow-y-auto px-3 pb-2 font-mono text-[11.5px] leading-[1.7] outline-none select-text"
+        className="min-h-0 flex-1 overflow-y-auto px-3 pb-2 font-mono text-[11.5px] leading-[1.7] -outline-offset-1 outline-[var(--accent-color)] select-text focus-visible:outline-1"
       >
         {visible.length === 0 && (
           <p className="theme-muted font-sans text-[12px]">

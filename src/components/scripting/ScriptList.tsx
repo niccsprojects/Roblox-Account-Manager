@@ -54,7 +54,7 @@ export function ScriptList({
 
   return (
     <nav aria-label={t("Scripts")} className="theme-border flex w-[196px] shrink-0 flex-col border-r">
-      {scripts.length >= SEARCH_FROM && (
+      {(scripts.length >= SEARCH_FROM || query) && (
         <div className="p-2 pb-0">
           <input
             value={query}

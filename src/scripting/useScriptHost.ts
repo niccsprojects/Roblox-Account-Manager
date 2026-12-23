@@ -333,6 +333,9 @@ export function useScriptHost() {
       }
       ensureScriptSourceSize(prepared.source);
       const saved = normalizeScript(await invoke<ManagedScript>("save_script", { script: prepared }));
+      if (scriptsRef.current.some((item) => item.id === saved.id && item.source !== saved.source)) {
+        updateRuntime(saved.id, () => ({ errorLine: null }));
+      }
       replaceScripts((previous) =>
         [...previous.filter((item) => item.id !== saved.id), saved].sort(byName)
       );

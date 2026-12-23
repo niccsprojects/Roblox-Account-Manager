@@ -94,6 +94,12 @@ fn is_roblox_pid_alive(pid: u32) -> bool {
     get_roblox_pids().contains(&pid)
 }
 
+pub fn ask_window_to_close(hwnd: HWND) {
+    unsafe {
+        PostMessageW(hwnd, WM_CLOSE, 0, 0);
+    }
+}
+
 pub fn get_foreground_hwnd() -> HWND {
     unsafe { GetForegroundWindow() }
 }

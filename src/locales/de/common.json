@@ -4,7 +4,7 @@
   "Remove Web API": "Web-API entfernen",
   "Part of this version. You can switch to the version without it, your accounts and settings stay.": "In dieser Version enthalten. Du kannst zur Version ohne sie wechseln, deine Konten und Einstellungen bleiben erhalten.",
   "Lets other programs on this PC control RAM. It is not part of this version, but you can add it and keep your accounts and settings.": "Damit können andere Programme auf diesem PC RAM steuern. In dieser Version ist sie nicht enthalten, du kannst sie aber hinzufügen und behältst deine Konten und Einstellungen.",
-  "RAM installs version {{version}} with the Web API and restarts. Your accounts and settings stay. The Web API is off until you turn it on in the Developer settings.": "RAM installiert Version {{version}} mit der Web-API und startet neu. Deine Konten und Einstellungen bleiben erhalten. Die Web-API ist aus, bis du sie in den Entwickler-Einstellungen einschaltest.",
+  "RAM installs version {{version}} with the Web API and restarts. Your accounts and settings stay. The Web API is off unless you had turned it on before, you can change that in the Developer settings.": "RAM installiert Version {{version}} mit der Web-API und startet neu. Deine Konten und Einstellungen bleiben erhalten. Die Web-API ist aus, außer du hattest sie schon eingeschaltet. Das kannst du in den Entwickler-Einstellungen ändern.",
   "RAM installs version {{version}} without the Web API and restarts. Your accounts and settings stay. Programs that use the Web API stop working.": "RAM installiert Version {{version}} ohne die Web-API und startet neu. Deine Konten und Einstellungen bleiben erhalten. Programme, die die Web-API nutzen, funktionieren dann nicht mehr.",
   "This is the portable version, so it cannot switch by itself. Download the portable file ending in _with-web-api from the release page and replace this one.": "Das ist die portable Version, sie kann nicht selbst wechseln. Lade von der Release-Seite die portable Datei mit der Endung _with-web-api herunter und ersetze diese.",
   "This is the portable version, so it cannot switch by itself. Download the portable file without _with-web-api from the release page and replace this one.": "Das ist die portable Version, sie kann nicht selbst wechseln. Lade von der Release-Seite die portable Datei ohne _with-web-api herunter und ersetze diese.",
@@ -1004,5 +1004,7 @@
   "Read a saved value of this script": "Liest einen gespeicherten Wert dieses Skripts",
   "Save a value for this script": "Speichert einen Wert für dieses Skript",
   "All saved values of this script": "Alle gespeicherten Werte dieses Skripts",
-  "Press Escape, then Tab to leave the editor": "Escape und dann Tab drücken, um den Editor zu verlassen"
+  "Press Escape, then Tab to leave the editor": "Escape und dann Tab drücken, um den Editor zu verlassen",
+  "Sign in in the browser window. RAM adds the account when the window closes.": "Melde dich im Browserfenster an. RAM fügt das Konto hinzu, sobald sich das Fenster schließt.",
+  "The browser was closed without a login, no account was added": "Der Browser wurde ohne Anmeldung geschlossen, es wurde kein Konto hinzugefügt"
 }

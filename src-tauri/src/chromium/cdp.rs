@@ -8,12 +8,20 @@ use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
 
+#[derive(Clone, Copy, PartialEq)]
+pub enum BrowserMode {
+    Plain,
+    Controlled,
+    Hidden,
+}
+
 pub async fn spawn_chrome(
     binary: &Path,
     profile: &Path,
     start_url: &str,
-    debug: bool,
+    mode: BrowserMode,
 ) -> Result<(Child, Option<u16>), String> {
+    let debug = mode != BrowserMode::Plain;
     let _ = std::fs::create_dir_all(profile);
     let active_port_file = profile.join("DevToolsActivePort");
     if debug {
@@ -30,6 +38,9 @@ pub async fn spawn_chrome(
     cmd.arg("--lang=en-US");
     if debug {
         cmd.arg("--remote-debugging-port=0");
+    }
+    if mode == BrowserMode::Hidden {
+        cmd.arg("--headless=new");
     }
     cmd.arg(start_url);
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
@@ -171,6 +182,10 @@ impl CdpClient {
     pub async fn navigate(&mut self, url: &str) -> Result<(), String> {
         self.send("Page.navigate", json!({ "url": url })).await?;
         Ok(())
+    }
+
+    pub async fn close_browser(mut self) {
+        let _ = self.send("Browser.close", json!({})).await;
     }
 
     pub async fn delete_roblosecurity(&mut self, domain: &str) -> Result<(), String> {

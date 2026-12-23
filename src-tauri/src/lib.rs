@@ -193,6 +193,10 @@ pub fn run() {
         .manage(UpdaterRuntimeState::default())
         .manage(chromium::ChromiumManager::new())
         .setup(|app| {
+            if data::location::move_was_postponed() {
+                tauri::process::restart(&app.env());
+            }
+
             #[cfg(target_os = "windows")]
             webview_recovery::start_watchdog(app.handle().clone());
 

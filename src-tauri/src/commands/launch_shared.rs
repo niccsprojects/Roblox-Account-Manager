@@ -797,6 +797,7 @@ struct BottingSession {
     started_at_ms: i64,
     config: Arc<Mutex<BottingConfig>>,
     accounts: Arc<Mutex<HashMap<i64, BottingAccountRuntime>>>,
+    removed_open: Arc<Mutex<HashSet<i64>>>,
 }
 
 #[cfg(target_os = "windows")]
@@ -903,7 +904,19 @@ impl BottingSession {
         Ok(())
     }
 
-    fn remove_accounts(&self, user_ids: &[i64]) -> Result<(), String> {
+    fn keeps_client_after_removal(&self, user_id: i64) -> bool {
+        let was_removed = self
+            .accounts
+            .lock()
+            .is_ok_and(|accounts| !accounts.contains_key(&user_id));
+        was_removed
+            && self
+                .removed_open
+                .lock()
+                .is_ok_and(|removed| removed.contains(&user_id))
+    }
+
+    fn remove_accounts(&self, user_ids: &[i64], close_clients: bool) -> Result<(), String> {
         let mut cfg = self.config.lock().map_err(|e| e.to_string())?;
         let mut accounts = self.accounts.lock().map_err(|e| e.to_string())?;
         for id in user_ids {
@@ -914,8 +927,14 @@ impl BottingSession {
                 return Err("Main accounts cannot be removed; remove them from Main accounts first".into());
             }
         }
+        let mut removed_open = self.removed_open.lock().map_err(|e| e.to_string())?;
         cfg.user_ids.retain(|id| !user_ids.contains(id));
         for id in user_ids {
+            if close_clients {
+                removed_open.remove(id);
+            } else {
+                removed_open.insert(*id);
+            }
             cfg.account_targets.remove(id);
             accounts.remove(id);
         }
@@ -1517,6 +1536,7 @@ mod account_target_tests {
                 account_targets: HashMap::new(),
             })),
             accounts: Arc::new(Mutex::new(HashMap::from(accounts))),
+            removed_open: Arc::default(),
         }
     }
 
@@ -1635,7 +1655,7 @@ mod account_target_tests {
     fn a_launch_from_before_a_removal_does_not_touch_the_new_entry() {
         let session = session();
         session.begin_launch(1).unwrap();
-        session.remove_accounts(&[1]).unwrap();
+        session.remove_accounts(&[1], true).unwrap();
         assert!(!session.is_launching(1));
         session.config.lock().unwrap().user_ids.push(1);
         let mut added = BottingAccountRuntime::new(1, false, "queued");
@@ -1777,14 +1797,25 @@ mod account_target_tests {
     }
 
     #[test]
+    fn an_account_removed_during_its_launch_keeps_its_client_only_when_asked() {
+        let session = session();
+        assert!(session.begin_launch(1).is_some() && session.begin_launch(2).is_some());
+        assert!(!session.keeps_client_after_removal(1));
+        session.remove_accounts(&[1], false).unwrap();
+        session.remove_accounts(&[2], true).unwrap();
+        assert!(session.keeps_client_after_removal(1));
+        assert!(!session.keeps_client_after_removal(2));
+    }
+
+    #[test]
     fn removing_accounts_leaves_the_others_alone() {
         let session = session();
         set(&session, vec![own(1, 200, "a"), own(2, 300, "b")], false).unwrap();
-        assert!(session.remove_accounts(&[1, MAIN]).is_err());
-        assert!(session.remove_accounts(&[1, 99]).is_err());
+        assert!(session.remove_accounts(&[1, MAIN], true).is_err());
+        assert!(session.remove_accounts(&[1, 99], true).is_err());
         assert!(session.accounts.lock().unwrap().contains_key(&1));
 
-        session.remove_accounts(&[1]).unwrap();
+        session.remove_accounts(&[1], true).unwrap();
         assert!(!session.config.lock().unwrap().user_ids.contains(&1));
         assert!(session.begin_launch(1).is_none());
         assert_eq!(session.config.lock().unwrap().target_for(1), target(100, "main server"));

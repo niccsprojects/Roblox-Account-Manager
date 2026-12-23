@@ -8,7 +8,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::data::accounts::{Account, AccountStore};
 use crate::data::settings::SettingsStore;
 
-use super::cdp::{spawn_chrome, CdpClient};
+use super::cdp::{spawn_chrome, BrowserMode, CdpClient};
 use super::download::{
     ensure_chromium, ensure_chromium_or_fallback, is_installed, reinstall_chromium,
     with_download_hint,
@@ -18,6 +18,8 @@ use super::manager::{profile_in_use, ChromiumManager, LOGIN_KEY};
 
 const ROBLOX_LOGIN_URL: &str = "https://www.roblox.com/login";
 const ROBLOX_HOME_URL: &str = "https://www.roblox.com/home";
+const WINDOW_STILL_OPEN: &str =
+    "The browser window from last time is still open. Close it and try again";
 
 fn normalize_security_token(raw: &str) -> String {
     let trimmed = raw.trim();
@@ -119,7 +121,7 @@ pub async fn open_account_browser(
         }
     };
 
-    let (child, port) = match spawn_chrome(&binary, &profile, "about:blank", true).await {
+    let (child, port) = match spawn_chrome(&binary, &profile, "about:blank", BrowserMode::Controlled).await {
         Ok(spawned) => spawned,
         Err(e) => {
             if temp {
@@ -187,7 +189,7 @@ fn remove_profile_when_closed(app: AppHandle, user_id: i64, profile: PathBuf) {
 
 fn wipe_profile_dir(profile: &Path) -> Result<(), String> {
     if profile_in_use(profile) {
-        return Err("The browser window from last time is still open. Close it and try again".into());
+        return Err(WINDOW_STILL_OPEN.into());
     }
     match std::fs::remove_dir_all(profile) {
         Ok(()) => Ok(()),
@@ -232,6 +234,67 @@ async fn setup_login_session(
     Ok(())
 }
 
+async fn wait_until_closed(profile: &Path, child: &mut Child) -> bool {
+    for _ in 0..100 {
+        if matches!(child.try_wait(), Ok(Some(_))) && !profile_in_use(profile) {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    false
+}
+
+async fn take_login(binary: &Path, profile: &Path) -> Result<Option<String>, String> {
+    let (mut child, port) =
+        spawn_chrome(binary, profile, "about:blank", BrowserMode::Hidden).await?;
+    let taken = async {
+        let port = port.ok_or("Could not start the login browser")?;
+        let mut cdp = CdpClient::connect(port).await?;
+        let cookie = cdp.get_roblosecurity().await?;
+        cdp.delete_roblosecurity(".roblox.com").await?;
+        cdp.delete_roblosecurity("www.roblox.com").await?;
+        cdp.close_browser().await;
+        Ok(cookie)
+    }
+    .await;
+    if taken.is_err() || !wait_until_closed(profile, &mut child).await {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    taken
+}
+
+fn is_signed_in_title(title: &str) -> bool {
+    title.starts_with("Home - Roblox")
+}
+
+#[cfg(target_os = "windows")]
+fn signed_in_window(pid: Option<u32>) -> Option<windows_sys::Win32::Foundation::HWND> {
+    use crate::platform::windows::{find_main_window, get_window_title};
+
+    find_main_window(pid?).filter(|hwnd| is_signed_in_title(&get_window_title(*hwnd)))
+}
+
+async fn wait_for_login_window(chromium: &ChromiumManager, attempt: u64) -> bool {
+    #[cfg(target_os = "windows")]
+    let mut asked_to_close = false;
+    while chromium.login_attempt() == attempt {
+        if !chromium.is_alive(LOGIN_KEY) {
+            return true;
+        }
+        #[cfg(target_os = "windows")]
+        if !asked_to_close && signed_in_window(chromium.login_pid()).is_some() {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            if let Some(hwnd) = signed_in_window(chromium.login_pid()) {
+                crate::platform::windows::ask_window_to_close(hwnd);
+                asked_to_close = true;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    false
+}
+
 #[tauri::command]
 pub async fn open_login_browser(
     app: AppHandle,
@@ -240,51 +303,55 @@ pub async fn open_login_browser(
 ) -> Result<(), String> {
     let (binary, profile) = login_browser(&app, &settings).await?;
     chromium.close_login_session();
+    let attempt = chromium.login_attempt();
+
+    for _ in 0..50 {
+        if !profile_in_use(&profile) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    if profile_in_use(&profile) {
+        return Err(WINDOW_STILL_OPEN.into());
+    }
 
     let persistent = settings.get_bool("Login", "PersistentProfile");
-
     if !persistent {
         wipe_profile_dir(&profile)?;
+    } else if profile.exists() {
+        take_login(&binary, &profile).await?;
+    }
+    if chromium.login_attempt() != attempt {
+        return Ok(());
     }
 
-    let start_url = if persistent {
-        "about:blank"
-    } else {
-        ROBLOX_LOGIN_URL
-    };
-    let (child, port) = spawn_chrome(&binary, &profile, start_url, true).await?;
+    let (child, _) = spawn_chrome(&binary, &profile, ROBLOX_LOGIN_URL, BrowserMode::Plain).await?;
     chromium.track(LOGIN_KEY, child, &profile);
-
-    let Some(port) = port else {
-        chromium.close_login_session();
-        return Err("Could not start the login browser".into());
-    };
-
-    let mut cdp = match CdpClient::connect(port).await {
-        Ok(cdp) => cdp,
-        Err(e) => {
-            chromium.close_login_session();
-            return Err(e);
-        }
-    };
-    if let Err(e) = setup_login_session(&mut cdp, persistent, start_url).await {
-        chromium.close_login_session();
-        return Err(e);
-    }
 
     let app_task = app.clone();
     tauri::async_runtime::spawn(async move {
         let chromium = app_task.state::<ChromiumManager>();
-        for _ in 0..480 {
-            if !chromium.is_alive(LOGIN_KEY) {
-                return;
-            }
-            if let Ok(Some(cookie)) = cdp.get_roblosecurity().await {
+        if !wait_for_login_window(&chromium, attempt).await {
+            return;
+        }
+        let taken = take_login(&binary, &profile).await;
+        if !persistent {
+            let _ = wipe_profile_dir(&profile);
+        }
+        if chromium.login_attempt() != attempt {
+            return;
+        }
+        match taken {
+            Ok(Some(cookie)) => {
                 chromium.set_login_cookie(Some(cookie));
                 let _ = app_task.emit("browser-login-detected", ());
-                return;
             }
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            Ok(None) => {
+                let _ = app_task.emit("browser-login-empty", None::<String>);
+            }
+            Err(error) => {
+                let _ = app_task.emit("browser-login-empty", Some(error));
+            }
         }
     });
 
@@ -388,7 +455,7 @@ pub async fn import_userpass(
     } else {
         ROBLOX_LOGIN_URL
     };
-    let (child, port) = spawn_chrome(&binary, &profile, start_url, true).await?;
+    let (child, port) = spawn_chrome(&binary, &profile, start_url, BrowserMode::Controlled).await?;
     chromium.track(LOGIN_KEY, child, &profile);
 
     let Some(port) = port else {
@@ -452,4 +519,37 @@ pub async fn import_userpass(
         user_id: info.user_id,
         name: info.name,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_page_after_signing_in_closes_the_window() {
+        assert!(is_signed_in_title("Home - Roblox - Google Chrome"));
+        for title in ["Log in to Roblox - Google Chrome", "Roblox - Google Chrome", ""] {
+            assert!(!is_signed_in_title(title));
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "starts an installed browser"]
+    async fn a_login_is_read_once_after_the_browser_was_closed() {
+        let browser = super::super::installed::find_installed_browsers().remove(0);
+        let profile = std::env::temp_dir().join(format!("ram-login-{}", std::process::id()));
+        let (mut child, port) =
+            spawn_chrome(&browser.path, &profile, "about:blank", BrowserMode::Hidden).await.unwrap();
+        let mut cdp = CdpClient::connect(port.unwrap()).await.unwrap();
+        let cookie = serde_json::json!({
+            "name": ".ROBLOSECURITY", "value": "test-value", "domain": ".roblox.com", "path": "/",
+            "secure": true, "httpOnly": true, "expires": 4_000_000_000_u64,
+        });
+        cdp.send("Network.setCookie", cookie).await.unwrap();
+        cdp.close_browser().await;
+        assert!(wait_until_closed(&profile, &mut child).await);
+        assert_eq!(take_login(&browser.path, &profile).await.unwrap().as_deref(), Some("test-value"));
+        assert_eq!(take_login(&browser.path, &profile).await.unwrap(), None);
+        wipe_profile_dir(&profile).unwrap();
+    }
 }

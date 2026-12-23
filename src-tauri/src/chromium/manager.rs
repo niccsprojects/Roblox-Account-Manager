@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Child;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -49,6 +50,7 @@ impl Session {
 pub struct ChromiumManager {
     children: Mutex<HashMap<i64, Session>>,
     login_cookie: Mutex<Option<String>>,
+    login_attempt: AtomicU64,
 }
 
 impl ChromiumManager {
@@ -131,7 +133,18 @@ impl ChromiumManager {
         }
     }
 
+    pub fn login_attempt(&self) -> u64 {
+        self.login_attempt.load(Ordering::SeqCst)
+    }
+
+    #[cfg(target_os = "windows")]
+    pub fn login_pid(&self) -> Option<u32> {
+        let children = self.children.lock().unwrap();
+        children.get(&LOGIN_KEY).map(|session| session.child.id())
+    }
+
     pub fn close_login_session(&self) {
+        self.login_attempt.fetch_add(1, Ordering::SeqCst);
         self.kill(LOGIN_KEY);
         *self.login_cookie.lock().unwrap() = None;
     }

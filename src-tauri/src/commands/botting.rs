@@ -185,6 +185,9 @@ async fn launch_account_for_cycle(
         .map_or(is_player, |cfg| cfg.player_user_ids.contains(&user_id));
     session.remember_launched(user_id, pid);
     let stop_and_close = stopped() && !is_main && session.close_on_stop.load(Ordering::SeqCst);
+    if !session.is_launching(user_id) && session.keeps_client_after_removal(user_id) {
+        return Err(BOTTING_STOPPED.into());
+    }
     if stop_and_close || !session.is_launching(user_id) {
         let _ = tracker.kill_for_user_async(user_id).await;
         return Err(BOTTING_STOPPED.into());
@@ -577,6 +580,7 @@ async fn start_botting_mode(
         started_at_ms: now_ms(),
         config: Arc::new(Mutex::new(cfg)),
         accounts: Arc::new(Mutex::new(runtime_map)),
+        removed_open: Arc::default(),
     };
 
     BOTTING_MANAGER.replace_session(Some(session.clone()));
@@ -781,12 +785,16 @@ fn set_botting_account_targets(
 }
 
 #[cfg(target_os = "windows")]
-async fn close_clients(user_ids: impl IntoIterator<Item = i64>) {
+async fn close_clients(user_ids: impl IntoIterator<Item = i64>) -> usize {
     let mut closing = tokio::task::JoinSet::new();
     for user_id in user_ids {
-        closing.spawn(platform::windows::tracker().kill_for_user_async(user_id));
+        closing.spawn(platform::windows::tracker().kill_for_user_graceful_async(user_id, 4500));
     }
-    while closing.join_next().await.is_some() {}
+    let mut still_open = 0;
+    while let Some(closed) = closing.join_next().await {
+        still_open += usize::from(!closed.unwrap_or(false));
+    }
+    still_open
 }
 
 #[cfg(target_os = "windows")]
@@ -799,11 +807,19 @@ async fn remove_botting_accounts(
     let Some(session) = BOTTING_MANAGER.get_session() else {
         return Err("Auto Rejoin is not running".into());
     };
-    session.remove_accounts(&user_ids)?;
-    if close_clients {
-        self::close_clients(user_ids).await;
-    }
+    session.remove_accounts(&user_ids, close_clients)?;
+    let still_open = if close_clients {
+        self::close_clients(user_ids).await
+    } else {
+        0
+    };
     emit_botting_status(&app);
+    if still_open > 0 {
+        return Err(format!(
+            "The accounts were removed from Auto Rejoin, but {} Roblox client(s) did not close",
+            still_open
+        ));
+    }
     Ok(current_botting_status())
 }
 

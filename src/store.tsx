@@ -1179,6 +1179,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   async function openLoginBrowser() {
     try {
       await invoke("open_login_browser");
+      addToast(tr("Sign in in the browser window. RAM adds the account when the window closes."));
     } catch (e) {
       setError(String(e));
     }
@@ -2136,8 +2137,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await addAccountByCookie(cookie);
       await invoke("close_login_browser").catch(() => {});
     });
+    const unlistenEmpty = listen<string | null>("browser-login-empty", ({ payload }) => {
+      if (payload) setError(payload);
+      else addToast(tr("The browser was closed without a login, no account was added"));
+    });
     return () => {
       unlisten.then((fn) => fn());
+      unlistenEmpty.then((fn) => fn());
     };
   }, []);
 

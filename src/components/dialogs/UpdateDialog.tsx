@@ -650,7 +650,7 @@ export function UpdateDialog() {
         !info.portable && (
           <div className="px-5 pb-3 text-[13px] leading-relaxed text-[var(--panel-fg)]">
             {addsWebApi
-              ? t("RAM installs version {{version}} with the Web API and restarts. Your accounts and settings stay. The Web API is off until you turn it on in the Developer settings.", { version: info.version })
+              ? t("RAM installs version {{version}} with the Web API and restarts. Your accounts and settings stay. The Web API is off unless you had turned it on before, you can change that in the Developer settings.", { version: info.version })
               : t("RAM installs version {{version}} without the Web API and restarts. Your accounts and settings stay. Programs that use the Web API stop working.", { version: info.version })}
           </div>
         )
