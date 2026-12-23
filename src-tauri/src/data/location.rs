@@ -39,7 +39,11 @@ static DATA_DIR: LazyLock<PathBuf> = LazyLock::new(|| {
         return program;
     };
     owns_data(&user);
-    match move_data_when_free(&program, &user, || stays_in_use(&user)) {
+    let moved = move_data_when_free(&program, &user, || stays_in_use(&user));
+    if !owns_data(&user) {
+        MOVE_POSTPONED.store(true, Ordering::SeqCst);
+    }
+    match moved {
         Ok(()) => user,
         Err(e) if e.kind() == std::io::ErrorKind::ResourceBusy => {
             MOVE_POSTPONED.store(true, Ordering::SeqCst);
