@@ -4,7 +4,7 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 use std::time::SystemTime;
 
 const FOLDER_NAME: &str = "Roblox Account Manager";
@@ -25,7 +25,10 @@ const VAULT_FILES: [&str; 4] = [
     "AccountData.key.bak",
 ];
 
+const RETRY_MARK: &str = "RAM_DATA_MOVE_RETRY";
+
 static MOVE_POSTPONED: AtomicBool = AtomicBool::new(false);
+static INSTANCE_LOCK: OnceLock<File> = OnceLock::new();
 
 static DATA_DIR: LazyLock<PathBuf> = LazyLock::new(|| {
     let program = program_dir();
@@ -35,7 +38,8 @@ static DATA_DIR: LazyLock<PathBuf> = LazyLock::new(|| {
     let Some(user) = user_data_dir() else {
         return program;
     };
-    match move_data_when_free(&program, &user, another_instance_runs) {
+    owns_data(&user);
+    match move_data_when_free(&program, &user, || stays_in_use(&user)) {
         Ok(()) => user,
         Err(e) if e.kind() == std::io::ErrorKind::ResourceBusy => {
             MOVE_POSTPONED.store(true, Ordering::SeqCst);
@@ -52,33 +56,67 @@ pub fn data_dir() -> &'static Path {
     &DATA_DIR
 }
 
-pub fn move_was_postponed() -> bool {
-    MOVE_POSTPONED.load(Ordering::SeqCst)
+pub fn restart_for_postponed_move(env: &tauri::Env) {
+    if MOVE_POSTPONED.load(Ordering::SeqCst) && std::env::var_os(RETRY_MARK).is_none() {
+        std::env::set_var(RETRY_MARK, "1");
+        tauri::process::restart(env);
+    }
 }
 
-#[cfg(target_os = "windows")]
-fn another_instance_runs() -> bool {
-    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_FILE_NOT_FOUND};
-    use windows_sys::Win32::System::Threading::OpenMutexW;
+fn lock_instance(user: &Path) -> std::io::Result<File> {
+    fs::create_dir_all(user)?;
+    let file = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(user.join("RAMInstance.lock"))?;
+    file.try_lock()?;
+    Ok(file)
+}
 
-    const SYNCHRONIZE: u32 = 0x0010_0000;
-    let name: Vec<u16> = "com.niccdevs.roblox-account-manager-sim\0".encode_utf16().collect();
+fn owns_data(user: &Path) -> bool {
+    if INSTANCE_LOCK.get().is_some() {
+        return true;
+    }
+    match lock_instance(user) {
+        Ok(file) => INSTANCE_LOCK.set(file).is_ok(),
+        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => false,
+        Err(e) => {
+            eprintln!("Could not lock {}: {}", user.display(), e);
+            true
+        }
+    }
+}
+
+fn stays_in_use(user: &Path) -> bool {
     for _ in 0..30 {
-        unsafe {
-            let handle = OpenMutexW(SYNCHRONIZE, 0, name.as_ptr());
-            if !handle.is_null() {
-                CloseHandle(handle);
-            } else if GetLastError() == ERROR_FILE_NOT_FOUND {
-                return false;
-            }
+        if owns_data(user) && !older_instance_runs() {
+            return false;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
     true
 }
 
+#[cfg(target_os = "windows")]
+fn older_instance_runs() -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_FILE_NOT_FOUND};
+    use windows_sys::Win32::System::Threading::OpenMutexW;
+
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    let name: Vec<u16> = "com.niccdevs.roblox-account-manager-sim\0".encode_utf16().collect();
+    unsafe {
+        let handle = OpenMutexW(SYNCHRONIZE, 0, name.as_ptr());
+        if handle.is_null() {
+            return GetLastError() != ERROR_FILE_NOT_FOUND;
+        }
+        CloseHandle(handle);
+        true
+    }
+}
+
 #[cfg(not(target_os = "windows"))]
-fn another_instance_runs() -> bool {
+fn older_instance_runs() -> bool {
     false
 }
 
@@ -422,6 +460,23 @@ mod tests {
         assert_eq!(fs::read_to_string(kept[0].join(ACCOUNT_FILE)).unwrap(), "old install");
         move_data(&dirs.program(), &dirs.user()).unwrap();
         assert_eq!(dirs.kept().len(), 1);
+    }
+
+    #[test]
+    fn only_one_of_many_instances_started_at_once_owns_the_data() {
+        let dirs = Dirs::new("owner");
+        let owners: Vec<File> = std::thread::scope(|scope| {
+            let starts: Vec<_> = (0..8)
+                .map(|_| scope.spawn(|| lock_instance(&dirs.user())))
+                .collect();
+            starts
+                .into_iter()
+                .filter_map(|start| start.join().unwrap().ok())
+                .collect()
+        });
+        assert_eq!(owners.len(), 1);
+        drop(owners);
+        assert!(lock_instance(&dirs.user()).is_ok());
     }
 
     #[test]
