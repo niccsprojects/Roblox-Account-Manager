@@ -5,6 +5,13 @@ async fn v2_running(ext: Extension<AppState>) -> Response {
     handle_running(ext, true).await
 }
 
+async fn v1_port(ext: Extension<AppState>) -> Response {
+    handle_port(ext, false).await
+}
+async fn v2_port(ext: Extension<AppState>) -> Response {
+    handle_port(ext, true).await
+}
+
 async fn v1_get_accounts(ext: Extension<AppState>, q: Query<AccountQuery>) -> Response {
     handle_get_accounts(ext, q, false).await
 }

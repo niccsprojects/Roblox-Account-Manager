@@ -42,7 +42,10 @@ async fn external_check(
 ) -> Response {
     let path = req.uri().path().to_string();
     let is_v2 = path.starts_with("/v2/");
-    let is_running = path.eq_ignore_ascii_case("/Running") || path.eq_ignore_ascii_case("/v2/Running");
+    let is_public = path.eq_ignore_ascii_case("/Running")
+        || path.eq_ignore_ascii_case("/v2/Running")
+        || path.eq_ignore_ascii_case("/Port")
+        || path.eq_ignore_ascii_case("/v2/Port");
 
     let allow_external = state.settings.get_bool("WebServer", "AllowExternalConnections");
 
@@ -64,7 +67,7 @@ async fn external_check(
         .settings
         .get_bool("WebServer", "EveryRequestRequiresPassword");
     let provided = password_from_query(req.uri().query().unwrap_or_default());
-    if !is_running && !password_accepted(&password, always_required, provided.as_deref()) {
+    if !is_public && !password_accepted(&password, always_required, provided.as_deref()) {
         return reply(
             401,
             "Invalid Password, make sure your password contains 6 or more characters",

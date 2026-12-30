@@ -20,6 +20,7 @@ export function WebServerTab({ s }: { s: UseSettingsReturn }) {
   const wsEnabled = s.getBool("Developer", "EnableWebServer");
   const [status, setStatus] = useState<WebServerStatus>({ running: false, port: 0 });
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const refreshStatus = useCallback(() => {
     invoke<WebServerStatus>("get_web_server_status").then(setStatus).catch(() => {});
@@ -33,6 +34,7 @@ export function WebServerTab({ s }: { s: UseSettingsReturn }) {
 
   const toggleServer = async () => {
     setLoading(true);
+    setError(null);
     try {
       if (status.running) {
         await invoke("stop_web_server");
@@ -43,6 +45,8 @@ export function WebServerTab({ s }: { s: UseSettingsReturn }) {
       refreshStatus();
     } catch (e) {
       console.error(e);
+      setError(typeof e === "string" ? e : e instanceof Error ? e.message : String(e));
+      refreshStatus();
     } finally {
       setLoading(false);
     }
@@ -110,6 +114,9 @@ export function WebServerTab({ s }: { s: UseSettingsReturn }) {
           <span className="text-[13px] text-zinc-300">
             {status.running ? t("Running on port {{port}}", { port: status.port }) : t("Not running")}
           </span>
+          {error && (
+            <span className="text-[11px] text-red-400 mt-0.5 break-all">{error}</span>
+          )}
         </div>
         <button
           onClick={toggleServer}
@@ -140,6 +147,12 @@ export function WebServerTab({ s }: { s: UseSettingsReturn }) {
         label="Port"
         min={1}
         max={65535}
+      />
+      <Toggle
+        checked={s.get("WebServer", "AutoAssignPortIfBusy", "true") !== "false"}
+        onChange={(v) => s.setBool("WebServer", "AutoAssignPortIfBusy", v)}
+        label="Auto-assign port if busy"
+        description="Automatically select an available port if the configured port is in use."
       />
     </div>
   );

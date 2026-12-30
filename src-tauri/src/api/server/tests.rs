@@ -32,6 +32,7 @@ mod tests {
 
     struct TestServer {
         base: String,
+        port: u16,
         client: reqwest::Client,
         settings: &'static SettingsStore,
     }
@@ -48,8 +49,14 @@ mod tests {
             settings.set("WebServer", "Password", password).unwrap();
 
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let base = format!("http://{}", listener.local_addr().unwrap());
-            let app = build_router(AppState { accounts, settings });
+            let local_addr = listener.local_addr().unwrap();
+            let port = local_addr.port();
+            let base = format!("http://{}", local_addr);
+            let app = build_router(AppState {
+                accounts,
+                settings,
+                port,
+            });
             tokio::spawn(async move {
                 axum::serve(
                     listener,
@@ -61,6 +68,7 @@ mod tests {
             let client = reqwest::Client::builder().no_proxy().build().unwrap();
             Self {
                 base,
+                port,
                 client,
                 settings,
             }
@@ -147,6 +155,159 @@ mod tests {
         let local = Some(("origin", "http://localhost:3000"));
         let (status, _) = server.send(reqwest::Method::GET, "/Running", local).await;
         assert_eq!(status, 200);
+        let (status, _) = server.send(reqwest::Method::GET, "/Port", local).await;
+        assert_eq!(status, 200);
+    }
+
+    #[tokio::test]
+    async fn port_endpoint_returns_bound_port_without_password_and_checks_origin() {
+        let server = TestServer::start("port-endpoint", PASSWORD).await;
+        let get = reqwest::Method::GET;
+        assert_eq!(
+            server.send(get.clone(), "/Port", None).await,
+            (200, server.port.to_string())
+        );
+        let (status, body) = server.send(get.clone(), "/v2/Port", None).await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&body).unwrap(),
+            serde_json::json!({ "Success": true, "Message": server.port.to_string() })
+        );
+        let (status, _) = server
+            .send(get, "/Port", Some(("origin", "https://example.com")))
+            .await;
+        assert_eq!(status, 403);
+    }
+
+    #[tokio::test]
+    async fn bind_with_fallback_uses_preferred_when_free() {
+        let probe = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let free_port = probe.local_addr().unwrap().port();
+        drop(probe);
+
+        let (listener, bound_port) = bind_with_fallback([127, 0, 0, 1], free_port, true)
+            .await
+            .unwrap();
+        assert_eq!(bound_port, free_port);
+        assert_eq!(listener.local_addr().unwrap().port(), free_port);
+    }
+
+    #[tokio::test]
+    async fn bind_with_fallback_fails_when_busy_and_disabled() {
+        let blocker = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let busy_port = blocker.local_addr().unwrap().port();
+
+        let err = bind_with_fallback([127, 0, 0, 1], busy_port, false)
+            .await
+            .unwrap_err();
+        assert!(err.contains("Failed to bind"), "unexpected error: {err}");
+        drop(blocker);
+    }
+
+    #[tokio::test]
+    async fn bind_with_fallback_scans_next_port_and_ephemeral_when_range_exhausted() {
+        // Pick a contiguous block of 21 free ports by probing from a random high port.
+        let mut base_port = None;
+        let mut holders = Vec::new();
+        for start_candidate in (32000u16..55000).step_by(31) {
+            holders.clear();
+            let mut all_ok = true;
+            for offset in 0..=FALLBACK_PORT_SCAN_RANGE {
+                match tokio::net::TcpListener::bind(SocketAddr::from((
+                    [127, 0, 0, 1],
+                    start_candidate + offset,
+                )))
+                .await
+                {
+                    Ok(l) => holders.push(l),
+                    Err(_) => {
+                        all_ok = false;
+                        break;
+                    }
+                }
+            }
+            if all_ok {
+                base_port = Some(start_candidate);
+                break;
+            }
+        }
+        let base = base_port.expect("could not find 21 contiguous free ports for test");
+
+        // All 21 ports (base..=base+20) are occupied -> must fall back to an OS ephemeral port.
+        let (ephemeral_listener, ephemeral_port) = bind_with_fallback([127, 0, 0, 1], base, true)
+            .await
+            .unwrap();
+        assert!(ephemeral_port > 0);
+        assert!(
+            ephemeral_port < base || ephemeral_port > base + FALLBACK_PORT_SCAN_RANGE,
+            "expected ephemeral port outside occupied range {base}..={}, got {ephemeral_port}",
+            base + FALLBACK_PORT_SCAN_RANGE
+        );
+        drop(ephemeral_listener);
+
+        // Free base+1 while keeping base occupied -> must pick base+1.
+        holders.remove(1);
+        let (next_listener, next_port) = bind_with_fallback([127, 0, 0, 1], base, true)
+            .await
+            .unwrap();
+        assert_eq!(next_port, base + 1);
+        drop(next_listener);
+        drop(holders);
+    }
+
+    #[tokio::test]
+    async fn start_writes_port_file_and_stop_removes_it() {
+        static RUNTIME_TEST_LOCK: std::sync::LazyLock<tokio::sync::Mutex<()>> =
+            std::sync::LazyLock::new(|| tokio::sync::Mutex::new(()));
+        let _guard = RUNTIME_TEST_LOCK.lock().await;
+
+        let dir = std::env::temp_dir().join(format!("ram-web-portfile-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let settings: &'static SettingsStore =
+            Box::leak(Box::new(SettingsStore::new(dir.join("settings.ini"))));
+        let accounts: &'static AccountStore =
+            Box::leak(Box::new(AccountStore::new(dir.join("accounts.json"))));
+        let port_file = dir.join("webserver_port.txt");
+
+        // Verify default AutoAssignPortIfBusy is ON.
+        assert!(auto_assign_port_enabled(settings));
+        assert!(settings.get_bool("WebServer", "AutoAssignPortIfBusy"));
+
+        // Hold a preferred port busy so start_with_port_file exercises fallback + port file write.
+        let blocker = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let busy_port = blocker.local_addr().unwrap().port();
+        settings
+            .set("WebServer", "WebServerPort", &busy_port.to_string())
+            .unwrap();
+
+        let bound_port = start_with_port_file(accounts, settings, port_file.clone())
+            .await
+            .unwrap();
+        assert_ne!(bound_port, busy_port);
+        assert_eq!(get_port(), bound_port);
+        assert!(is_running());
+        assert_eq!(
+            std::fs::read_to_string(&port_file).unwrap(),
+            bound_port.to_string()
+        );
+
+        // Verify live /Port endpoint matches bound_port.
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let resp = client
+            .get(format!("http://127.0.0.1:{}/Port", bound_port))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status().as_u16(), 200);
+        assert_eq!(resp.text().await.unwrap(), bound_port.to_string());
+
+        stop().unwrap();
+        assert!(!is_running());
+        assert!(!port_file.exists());
+        drop(blocker);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
