@@ -3528,6 +3528,8 @@ dependencies = [
  "core-graphics",
  "futures-util",
  "md-5",
+ "objc2",
+ "objc2-app-kit",
  "reqwest 0.12.28",
  "semver",
  "serde",

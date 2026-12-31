@@ -5,6 +5,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { useTr } from "../../i18n/text";
 import { useStore } from "../../store";
 import { useWindowMaximized } from "../../hooks/useWindowMaximized";
+import { dragWindow } from "../../utils/dragWindow";
 import { IS_MAC } from "../../utils/platform";
 
 export function TitleBar({ controlsHidden = false }: { controlsHidden?: boolean }) {
@@ -16,16 +17,14 @@ export function TitleBar({ controlsHidden = false }: { controlsHidden?: boolean 
 
   return (
     <div className="theme-titlebar theme-border flex items-center h-9 shrink-0 select-none border-b">
-      <div className="flex items-center gap-2.5 pl-3.5 pr-3 shrink-0">
+      <div
+        className="flex items-center flex-1 h-full pl-3.5 pr-3"
+        onMouseDown={dragWindow}
+      >
         <span className="text-[12px] font-medium tracking-tight">
           {t("Roblox Account Manager")}
         </span>
       </div>
-
-      <div
-        className="flex-1 h-full"
-        onMouseDown={() => appWindow.startDragging()}
-      />
 
       <div
         className={[

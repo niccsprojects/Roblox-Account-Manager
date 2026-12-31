@@ -198,6 +198,11 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             webview_recovery::start_watchdog(app.handle().clone());
 
+            #[cfg(target_os = "macos")]
+            if let Some(window) = app.get_webview_window("main") {
+                platform::macos::accept_first_press_on_title_bar(&window);
+            }
+
             chromium::ChromiumManager::remove_closed_sessions(app.handle());
 
             #[cfg(target_os = "windows")]
@@ -409,6 +414,7 @@ pub fn run() {
             get_web_server_status,
             open_repo_url,
             sync_windows_navbar_theme,
+            move_window_to_pointer,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

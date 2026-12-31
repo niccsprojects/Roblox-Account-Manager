@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useStore } from "../../store";
 import { useTr } from "../../i18n/text";
+import { dragWindow } from "../../utils/dragWindow";
 import { IS_MAC } from "../../utils/platform";
 import { ModalWindowControls } from "./ModalWindowControls";
 
@@ -724,6 +725,7 @@ export function PasswordScreen() {
             ? <RestrictedWarpBackground />
             : <RestrictedWavesBackground />}
       </div>
+      <div className="fixed inset-x-0 top-0 h-10" onMouseDown={dragWindow} />
       <ModalWindowControls visible />
       <div className="relative z-10 w-full max-w-sm">
         <div className="mb-8 text-center">

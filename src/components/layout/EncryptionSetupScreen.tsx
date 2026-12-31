@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useStore } from "../../store";
 import { useTr } from "../../i18n/text";
+import { dragWindow } from "../../utils/dragWindow";
 import { IS_MAC } from "../../utils/platform";
 import { ModalWindowControls } from "./ModalWindowControls";
 
@@ -76,7 +77,7 @@ export function EncryptionSetupScreen() {
 
   return (
     <div className="theme-app min-h-screen w-full flex items-center justify-center px-6 py-8">
-      <div data-tauri-drag-region className="fixed inset-x-0 top-0 h-10" />
+      <div className="fixed inset-x-0 top-0 h-10" onMouseDown={dragWindow} />
       <ModalWindowControls visible />
       <form
         className="w-full max-w-[560px] animate-fade-in-up"

@@ -16,3 +16,4 @@ include!("macos/client_settings.rs");
 include!("macos/logs.rs");
 include!("macos/tracker.rs");
 include!("macos/windows.rs");
+include!("macos/title_bar.rs");
