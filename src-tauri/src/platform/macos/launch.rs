@@ -71,23 +71,28 @@ pub fn build_launch_url(
 pub fn launch_url(url: &str) -> Result<(), String> {
     pre_launch_multi_step();
 
-    if Command::new("open").arg(url).spawn().is_ok() {
-        return Ok(());
+    if MULTI_ROBLOX_ENABLED.load(Ordering::Relaxed) && !get_roblox_pids().is_empty() {
+        return launch_another_client(url);
     }
 
-    if MULTI_ROBLOX_ENABLED.load(Ordering::Relaxed) {
-        if let Ok(app_path) = get_roblox_path() {
-            Command::new("open")
-                .args(["-n", "-a"])
-                .arg(app_path)
-                .arg(url)
-                .spawn()
-                .map_err(|e| format!("Failed to launch via open -n -a fallback: {}", e))?;
-            return Ok(());
-        }
-    }
+    Command::new("open")
+        .arg(url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Failed to launch Roblox URL: {}", e))
+}
 
-    Err("Failed to launch Roblox URL".into())
+fn launch_another_client(url: &str) -> Result<(), String> {
+    let executable = Path::new(&get_roblox_path()?).join("Contents/MacOS/RobloxPlayer");
+    let mut client = Command::new(executable)
+        .args(["-protocolString", url])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Failed to start another Roblox client: {}", e))?;
+    std::thread::spawn(move || client.wait());
+    Ok(())
 }
 
 pub fn launch_old_join(
