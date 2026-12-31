@@ -75,7 +75,8 @@ export function HotkeyField({
           type="button"
           aria-label={t(label)}
           aria-invalid={error}
-          onClick={() => {
+          onClick={(e) => {
+            e.currentTarget.focus();
             setHint(false);
             setCapturing(true);
           }}
