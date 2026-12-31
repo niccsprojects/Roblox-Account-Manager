@@ -1017,5 +1017,6 @@
   "Press Escape, then Tab to leave the editor": "Escape und dann Tab drücken, um den Editor zu verlassen",
   "Sign in in the browser window. RAM adds the account when the window closes.": "Melde dich im Browserfenster an. RAM fügt das Konto hinzu, sobald sich das Fenster schließt.",
   "The browser was closed without a login, no account was added": "Der Browser wurde ohne Anmeldung geschlossen, es wurde kein Konto hinzugefügt",
+  "Dismiss error": "Fehler ausblenden",
   "Minimize to menu bar": "In die Menüleiste minimieren"
 }

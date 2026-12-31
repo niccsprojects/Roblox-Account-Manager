@@ -144,6 +144,7 @@ export function SettingsDialog({
             <span className="text-[10px] text-zinc-600 animate-pulse">{t("saving...")}</span>
           )}
           <button
+            aria-label={t("Close")}
             onClick={closeAndNotify}
             className="p-1 rounded-md text-zinc-600 hover:text-zinc-400 hover:bg-zinc-800 transition-colors"
           >
