@@ -10,7 +10,6 @@ import { Divider } from "../ui/Divider";
 import { SectionLabel } from "../ui/SectionLabel";
 import { useTr } from "../../i18n/text";
 import { useStore } from "../../store";
-import { IS_MAC } from "../../utils/platform";
 import { Package, FolderOpen } from "lucide-react";
 
 interface VersionEntry {
@@ -127,9 +126,9 @@ export function VersionsTab({ s }: { s: UseSettingsReturn }) {
       <SectionLabel>Default Roblox version</SectionLabel>
       <div className="px-1 -mt-1 mb-2">
         <span className="text-[11px] text-zinc-500">
-          {IS_MAC
-            ? t("Managed versions are opt-in. Leave this on 'Default Roblox install' to launch with the standard Roblox install on this Mac, or pick a downloaded version to use it for every account.")
-            : t("Managed versions are opt-in. Leave this on 'Default Roblox install' to launch with the standard Roblox install on this PC, or pick a downloaded version to use it for every account.")}
+          {t(
+            "Managed versions are opt-in. Leave this on 'Default Roblox install' to launch with the standard Roblox install on this PC, or pick a downloaded version to use it for every account."
+          )}
         </span>
       </div>
       <div className="flex items-center gap-3 py-2 px-1">

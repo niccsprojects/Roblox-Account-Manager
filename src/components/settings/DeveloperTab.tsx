@@ -99,26 +99,26 @@ export function DeveloperTab({ s }: { s: UseSettingsReturn }) {
         />
       )}
 
-      <div className="flex items-center gap-3 py-2 px-1">
-        <div className="min-w-0">
-          <div className="text-[13px] text-zinc-300">{t("Local Web API")}</div>
-          <div className="mt-0.5 text-[11px] text-zinc-500">
-            {ENABLE_WEBSERVER
-              ? t("Part of this version. You can switch to the version without it, your accounts and settings stay.")
-              : IS_MAC
-                ? t("Lets other programs on this Mac control RAM. It is not part of this version, but you can add it and keep your accounts and settings.")
+      {!IS_MAC && (
+        <div className="flex items-center gap-3 py-2 px-1">
+          <div className="min-w-0">
+            <div className="text-[13px] text-zinc-300">{t("Local Web API")}</div>
+            <div className="mt-0.5 text-[11px] text-zinc-500">
+              {ENABLE_WEBSERVER
+                ? t("Part of this version. You can switch to the version without it, your accounts and settings stay.")
                 : t("Lets other programs on this PC control RAM. It is not part of this version, but you can add it and keep your accounts and settings.")}
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => void switchWebApi()}
+            disabled={switching}
+            className="theme-btn ml-auto shrink-0 rounded-lg px-3 py-1.5 text-[12px] font-medium disabled:opacity-60"
+          >
+            {switching ? t("Checking...") : ENABLE_WEBSERVER ? t("Remove Web API") : t("Add Web API")}
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => void switchWebApi()}
-          disabled={switching}
-          className="theme-btn ml-auto shrink-0 rounded-lg px-3 py-1.5 text-[12px] font-medium disabled:opacity-60"
-        >
-          {switching ? t("Checking...") : ENABLE_WEBSERVER ? t("Remove Web API") : t("Add Web API")}
-        </button>
-      </div>
+      )}
 
       <div className="px-1 py-3">
         <div className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800/70 bg-zinc-900/35 px-3 py-2">
