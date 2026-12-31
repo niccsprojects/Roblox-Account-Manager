@@ -838,6 +838,28 @@ mod tests {
     }
 
     #[test]
+    fn account_times_should_be_written_as_utc() {
+        let json = serde_json::to_value(Account::default()).unwrap();
+
+        for key in ["LastUse", "LastAttemptedRefresh"] {
+            let time = json[key].as_str().unwrap();
+            assert!(time.ends_with('Z'), "{key} has no time zone: {time}");
+        }
+    }
+
+    #[test]
+    fn account_times_without_a_zone_should_be_read_as_utc() {
+        let read = |time: &str| {
+            let json = format!(r#"[{{ "UserID": 1, "LastUse": "{time}" }}]"#);
+            let accounts = AccountStore::decode_plain_or_legacy_accounts(json.as_bytes()).unwrap();
+            accounts[0].last_use
+        };
+
+        assert_eq!(read("2024-03-05T12:34:56.789"), read("2024-03-05T12:34:56.789Z"));
+        assert_eq!(read("2024-03-05T12:34:56"), read("2024-03-05T21:34:56+09:00"));
+    }
+
+    #[test]
     fn decode_plain_or_legacy_accounts_should_accept_legacy_null_string_fields() {
         let json = br#"
         [
