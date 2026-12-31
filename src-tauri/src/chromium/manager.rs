@@ -137,7 +137,7 @@ impl ChromiumManager {
         self.login_attempt.load(Ordering::SeqCst)
     }
 
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
     pub fn login_pid(&self) -> Option<u32> {
         let children = self.children.lock().unwrap();
         children.get(&LOGIN_KEY).map(|session| session.child.id())

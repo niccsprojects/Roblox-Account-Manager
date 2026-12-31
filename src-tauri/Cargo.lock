@@ -3524,6 +3524,8 @@ dependencies = [
  "axum",
  "chrono",
  "cookie",
+ "core-foundation 0.10.1",
+ "core-graphics",
  "futures-util",
  "md-5",
  "reqwest 0.12.28",
