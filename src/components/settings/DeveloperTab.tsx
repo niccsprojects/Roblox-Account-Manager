@@ -7,6 +7,7 @@ import { useTr } from "../../i18n/text";
 import { useStore } from "../../store";
 import { ENABLE_WEBSERVER } from "../../featureFlags";
 import { OTHER_FEATURE_CHANNEL } from "../../updaterChannels";
+import { IS_MAC } from "../../utils/platform";
 
 interface MutexDiagnosis {
   holder: "free" | "thisProcess" | "roblox" | "legacyRam" | "otherTool";
@@ -104,7 +105,9 @@ export function DeveloperTab({ s }: { s: UseSettingsReturn }) {
           <div className="mt-0.5 text-[11px] text-zinc-500">
             {ENABLE_WEBSERVER
               ? t("Part of this version. You can switch to the version without it, your accounts and settings stay.")
-              : t("Lets other programs on this PC control RAM. It is not part of this version, but you can add it and keep your accounts and settings.")}
+              : IS_MAC
+                ? t("Lets other programs on this Mac control RAM. It is not part of this version, but you can add it and keep your accounts and settings.")
+                : t("Lets other programs on this PC control RAM. It is not part of this version, but you can add it and keep your accounts and settings.")}
           </div>
         </div>
         <button

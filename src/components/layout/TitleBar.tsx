@@ -5,6 +5,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { useTr } from "../../i18n/text";
 import { useStore } from "../../store";
 import { useWindowMaximized } from "../../hooks/useWindowMaximized";
+import { IS_MAC } from "../../utils/platform";
 
 export function TitleBar({ controlsHidden = false }: { controlsHidden?: boolean }) {
   const t = useTr();
@@ -66,7 +67,7 @@ export function TitleBar({ controlsHidden = false }: { controlsHidden?: boolean 
             )}
           </button>
         </Tooltip>
-        <Tooltip content={minimizeToTray ? t("Minimize to tray") : t("Close")} side="bottom" delayMs={500}>
+        <Tooltip content={minimizeToTray ? (IS_MAC ? t("Minimize to menu bar") : t("Minimize to tray")) : t("Close")} side="bottom" delayMs={500}>
           <button
             onClick={() => void appWindow.close()}
             className="h-9 w-11 flex items-center justify-center theme-muted hover:text-white hover:bg-red-600/80 transition-colors rounded-tr-none"

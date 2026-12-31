@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTr } from "../../i18n/text";
+import { IS_MAC } from "../../utils/platform";
 
 const MODIFIER_KEYS = new Set(["Control", "Shift", "Alt", "Meta"]);
 
@@ -7,6 +8,11 @@ function keyName(code: string): string {
   if (code.startsWith("Key")) return code.slice(3);
   if (code.startsWith("Digit")) return code.slice(5);
   return code;
+}
+
+function shownKeys(value: string): string {
+  if (!IS_MAC) return value;
+  return value.replace("Ctrl", "Control").replace("Alt", "Option").replace("Super", "Command");
 }
 
 export function HotkeyField({
@@ -86,12 +92,14 @@ export function HotkeyField({
                 : "border-zinc-700/60 text-zinc-200"
           }`}
         >
-          {capturing ? t("Press a key combination") : value || t("Not set")}
+          {capturing ? t("Press a key combination") : shownKeys(value) || t("Not set")}
         </button>
       </div>
       {hint && (
         <div className="text-[11px] text-amber-300/90 text-right pt-1">
-          {t("Hold Ctrl, Alt or Shift with the key")}
+          {IS_MAC
+            ? t("Hold Control, Option, Shift or Command with the key")
+            : t("Hold Ctrl, Alt or Shift with the key")}
         </div>
       )}
     </div>

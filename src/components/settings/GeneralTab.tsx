@@ -12,6 +12,7 @@ import { Select } from "../ui/Select";
 import { normalizeLanguage, setLanguage } from "../../i18n";
 import { useTr } from "../../i18n/text";
 import { useStore } from "../../store";
+import { IS_MAC } from "../../utils/platform";
 import {
   normalizeUpdaterReleaseChannel,
 } from "../../updaterChannels";
@@ -387,13 +388,17 @@ export function GeneralTab({ s }: { s: UseSettingsReturn }) {
           s.setBool("General", "StartOnPCStartup", v);
           (v ? enable() : disable()).catch(() => {});
         }}
-        label="Run on Windows Startup"
+        label={IS_MAC ? "Launch at Login" : "Run on Windows Startup"}
       />
       <Toggle
         checked={s.getBool("General", "MinimizeToTray")}
         onChange={(v) => s.setBool("General", "MinimizeToTray", v)}
-        label="Minimize to Tray"
-        description="Close button hides to system tray instead of exiting"
+        label={IS_MAC ? "Minimize to Menu Bar" : "Minimize to Tray"}
+        description={
+          IS_MAC
+            ? "Close button hides to the menu bar instead of exiting"
+            : "Close button hides to system tray instead of exiting"
+        }
       />
 
       <Divider />

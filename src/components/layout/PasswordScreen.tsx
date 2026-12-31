@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useStore } from "../../store";
 import { useTr } from "../../i18n/text";
+import { IS_MAC } from "../../utils/platform";
 import { ModalWindowControls } from "./ModalWindowControls";
 
 type RestrictedBackgroundStyle = "waves" | "warp" | "warpLegacy" | "bubbles";
@@ -795,7 +796,9 @@ export function PasswordScreen() {
             </div>
           )}
           <p className="mt-4 text-xs theme-muted leading-relaxed">
-            {t("Never set a password? Your device identity may have changed, for example after MachineGuid spoofing. Restore your device identity in the Isolation settings, then retry the automatic unlock")}
+            {IS_MAC
+              ? t("Never set a password? Your accounts only open on the Mac and user account that saved them. Go back to those, then retry the automatic unlock")
+              : t("Never set a password? Your device identity may have changed, for example after MachineGuid spoofing. Restore your device identity in the Isolation settings, then retry the automatic unlock")}
           </p>
         </div>
       </div>

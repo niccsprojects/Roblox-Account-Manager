@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
-
-const IS_MAC = navigator.userAgent.includes("Macintosh");
+import { IS_MAC } from "../utils/platform";
 
 async function fillsWorkArea(): Promise<boolean> {
   const [monitor, size] = await Promise.all([currentMonitor(), getCurrentWindow().outerSize()]);
