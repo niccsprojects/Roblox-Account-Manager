@@ -1,25 +1,17 @@
-import { useState, useEffect } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { Minus, Square, Copy, X, Github } from "lucide-react";
 import { Tooltip } from "../ui/Tooltip";
 import { useTr } from "../../i18n/text";
 import { useStore } from "../../store";
+import { useWindowMaximized } from "../../hooks/useWindowMaximized";
 
 export function TitleBar({ controlsHidden = false }: { controlsHidden?: boolean }) {
   const t = useTr();
   const repoUrl = "https://github.com/niccsprojects/Roblox-Account-Manager";
-  const [maximized, setMaximized] = useState(false);
+  const maximized = useWindowMaximized();
   const minimizeToTray = useStore().settings?.General?.MinimizeToTray === "true";
   const appWindow = getCurrentWindow();
-
-  useEffect(() => {
-    appWindow.isMaximized().then(setMaximized);
-    const unlisten = appWindow.onResized(() => {
-      appWindow.isMaximized().then(setMaximized);
-    });
-    return () => { unlisten.then((fn) => fn()); };
-  }, []);
 
   return (
     <div className="theme-titlebar theme-border flex items-center h-9 shrink-0 select-none border-b">
