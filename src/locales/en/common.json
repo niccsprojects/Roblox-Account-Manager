@@ -1006,5 +1006,13 @@
   "All saved values of this script": "All saved values of this script",
   "Press Escape, then Tab to leave the editor": "Press Escape, then Tab to leave the editor",
   "Sign in in the browser window. RAM adds the account when the window closes.": "Sign in in the browser window. RAM adds the account when the window closes.",
-  "The browser was closed without a login, no account was added": "The browser was closed without a login, no account was added"
+  "The browser was closed without a login, no account was added": "The browser was closed without a login, no account was added",
+  "Accounts from your old RAM found": "Accounts from your old RAM found",
+  "Last saved {{date}}": "Last saved {{date}}",
+  "Bring back": "Bring back",
+  "Not the right one?": "Not the right one?",
+  "Used RAM before and your accounts are missing?": "Used RAM before and your accounts are missing?",
+  "Choose its folder": "Choose its folder",
+  "Choose the folder of your old RAM": "Choose the folder of your old RAM",
+  "Your old data could not be brought back. {{reason}}": "Your old data could not be brought back. {{reason}}"
 }

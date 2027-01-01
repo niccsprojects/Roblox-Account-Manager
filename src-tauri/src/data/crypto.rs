@@ -204,6 +204,14 @@ pub fn derive_key(password_hash: &[u8], salt: &[u8]) -> Result<secretbox::Key, C
     secretbox::Key::from_slice(&key_bytes).ok_or(CryptoError::InvalidData)
 }
 
+pub fn is_empty_account_list(data: &[u8]) -> bool {
+    const SALT_NONCE_AND_MAC: usize = 16 + 24 + 16;
+    if is_encrypted(data) {
+        return data.len() <= RAM_HEADER.len() + SALT_NONCE_AND_MAC + b"[]".len();
+    }
+    matches!(data.trim_ascii(), b"" | b"[]")
+}
+
 pub fn is_encrypted(data: &[u8]) -> bool {
     data.starts_with(RAM_HEADER) || data.starts_with(TRANSITION_RAM_HEADER)
 }
