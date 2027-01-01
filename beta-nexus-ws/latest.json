@@ -1,19 +1,19 @@
 {
-  "version": "4.9.0-beta",
-  "notes": "> [!WARNING]\nThis is a beta release. Missing features, bugs, and crashes are possible. Run at your own risk.\n\nChannel: Beta\nRelease commit: f771892\nApp version: 4.9.0\n\n## What's Changed\n* feat(scripting): rebuild the Scripts screen around a workbench by @niccdevs in https://github.com/niccsprojects/Roblox-Account-Manager/pull/121\n* fix(launch): report failed accounts, allow stopping and make Auto Rejoin reliable by @niccdevs in https://github.com/niccsprojects/Roblox-Account-Manager/pull/116\n* refactor: remove Nexus account control by @niccdevs in https://github.com/niccsprojects/Roblox-Account-Manager/pull/117\n* feat(auto-rejoin): give every account its own launch target by @niccdevs in https://github.com/niccsprojects/Roblox-Account-Manager/pull/119\n* feat(updater): add or remove the Web API from the settings by @niccdevs in https://github.com/niccsprojects/Roblox-Account-Manager/pull/120\n* feat(data): keep installed data in the user folder by @niccdevs in https://github.com/niccsprojects/Roblox-Account-Manager/pull/118\n\n\n**Full Changelog**: https://github.com/niccsprojects/Roblox-Account-Manager/compare/v4.8.0-beta...v4.9.0-beta",
-  "pub_date": "2026-12-23T20:32:14.6518749Z",
+  "version": "4.9.1-beta",
+  "notes": "> [!WARNING]\nThis is a beta release. Missing features, bugs, and crashes are possible. Run at your own risk.\n\nChannel: Beta\nRelease commit: 0f955d0\nApp version: 4.9.1\n\n## What's Changed\n* fix(data): find the accounts of an older version and bring them back by @niccdevs in https://github.com/niccsprojects/Roblox-Account-Manager/pull/124\n\n\n**Full Changelog**: https://github.com/niccsprojects/Roblox-Account-Manager/compare/v4.9.0-beta...v4.9.1-beta",
+  "pub_date": "2027-01-01T16:41:18.4111918Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRQVQzQkRMeXR3QmV0VEdib09KSUN0SlU1R081Qkk0NGJmaUFKY2NUNWdEdldzWDdwbEZYb0xRd3VjdDJSQ0x1ZXJ5NWY2a2VZYmtlczJraWpDTVR0cTM0N2pWVHdRUlFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDU3OTM0CWZpbGU6Um9ibG94IEFjY291bnQgTWFuYWdlcl80LjkuMF94NjRfZW4tVVMubXNpCjVSME5KZDQ0L1k2OXg5VEduQytocVNCblBoNXdsSlZ2T21FSnV1WFMxaU9BbnR4bUZhMUxqNkxmQi9ESzJaSXI3UGhsQWkrV3ZQSEFNeE1lUTdSaER3PT0K",
-      "url": "https://github.com/niccsprojects/Roblox-Account-Manager/releases/download/v4.9.0-beta/Roblox.Account.Manager_4.9.0_x64_en-US_with-web-api.msi"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRQVQzQkRMeXR3QlJ3OHVyTUFRRlFiYnBRdkRscEVQb3dFNVpObXUwU0lNaWhlRndJYWpoaW1qMFdkTXJsMFRkU21qQkxIYVZXSUc2NVlnNzV0RFhrOGplR1F6TVBJc0FNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODIxNjc4CWZpbGU6Um9ibG94IEFjY291bnQgTWFuYWdlcl80LjkuMV94NjRfZW4tVVMubXNpCkJSSys5VEl3NlNxdW4rVDNWcWc3ZjBtUXBmYmhuVXlxN1VzaVB0RFk0U2wzRGZjMmN1cFpnTTRNMmhKeVB2S0NZRk9Na216VjFscDFpaExiajYwckN3PT0K",
+      "url": "https://github.com/niccsprojects/Roblox-Account-Manager/releases/download/v4.9.1-beta/Roblox.Account.Manager_4.9.1_x64_en-US_with-web-api.msi"
     },
     "windows-x86_64-msi": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRQVQzQkRMeXR3QmV0VEdib09KSUN0SlU1R081Qkk0NGJmaUFKY2NUNWdEdldzWDdwbEZYb0xRd3VjdDJSQ0x1ZXJ5NWY2a2VZYmtlczJraWpDTVR0cTM0N2pWVHdRUlFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDU3OTM0CWZpbGU6Um9ibG94IEFjY291bnQgTWFuYWdlcl80LjkuMF94NjRfZW4tVVMubXNpCjVSME5KZDQ0L1k2OXg5VEduQytocVNCblBoNXdsSlZ2T21FSnV1WFMxaU9BbnR4bUZhMUxqNkxmQi9ESzJaSXI3UGhsQWkrV3ZQSEFNeE1lUTdSaER3PT0K",
-      "url": "https://github.com/niccsprojects/Roblox-Account-Manager/releases/download/v4.9.0-beta/Roblox.Account.Manager_4.9.0_x64_en-US_with-web-api.msi"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRQVQzQkRMeXR3QlJ3OHVyTUFRRlFiYnBRdkRscEVQb3dFNVpObXUwU0lNaWhlRndJYWpoaW1qMFdkTXJsMFRkU21qQkxIYVZXSUc2NVlnNzV0RFhrOGplR1F6TVBJc0FNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODIxNjc4CWZpbGU6Um9ibG94IEFjY291bnQgTWFuYWdlcl80LjkuMV94NjRfZW4tVVMubXNpCkJSSys5VEl3NlNxdW4rVDNWcWc3ZjBtUXBmYmhuVXlxN1VzaVB0RFk0U2wzRGZjMmN1cFpnTTRNMmhKeVB2S0NZRk9Na216VjFscDFpaExiajYwckN3PT0K",
+      "url": "https://github.com/niccsprojects/Roblox-Account-Manager/releases/download/v4.9.1-beta/Roblox.Account.Manager_4.9.1_x64_en-US_with-web-api.msi"
     },
     "windows-x86_64-nsis": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRQVQzQkRMeXR3Qlo3Y2wrdkFRdndoWldXVDg3dGM4VnJ3dCtEcHpxY3RuUndGajJzOGpPY2xrZnRpdm55dEE5UEFrU3E2Z0xKcmFLemxYWDBab1M0Rm00WWNsODdwaFFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDU3OTM0CWZpbGU6Um9ibG94IEFjY291bnQgTWFuYWdlcl80LjkuMF94NjQtc2V0dXAuZXhlCjROei9FaER3WERFc2JYWkpYditSOFZuWjc5SHk1VTcvWmVZamlZZWdDZlZaSktqYmVTRGFnaDFQTmU4eW1uSi9SUk53TXpUOVNJYW52UGFsN2dKb0RRPT0K",
-      "url": "https://github.com/niccsprojects/Roblox-Account-Manager/releases/download/v4.9.0-beta/Roblox.Account.Manager_4.9.0_x64-setup_with-web-api.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRQVQzQkRMeXR3Qlc1dDB5NDd0blVaWHRFdzdvcmsrYStnZUJOV2RqMnI2Z1g3UDJxVVBUOXBEZjNCUzJFNVZycmVLUUk2Rkx0a09WcjdwVXNwTklyK0ZUak8xcFMrT2dVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODIxNjc4CWZpbGU6Um9ibG94IEFjY291bnQgTWFuYWdlcl80LjkuMV94NjQtc2V0dXAuZXhlCmFJUjcrbE5sd2xjdWYrMGlsNHEyNFo0T1FKTGpJUE1PcDA5T0FMc1NoKzNtT2loTDI5REVzaElLK0VvaGtETENNaStrejlCeUtFQ0xYZUpvL3NXQkFRPT0K",
+      "url": "https://github.com/niccsprojects/Roblox-Account-Manager/releases/download/v4.9.1-beta/Roblox.Account.Manager_4.9.1_x64-setup_with-web-api.exe"
     }
   }
 }
