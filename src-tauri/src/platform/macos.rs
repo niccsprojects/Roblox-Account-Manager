@@ -1,7 +1,9 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::CString;
+use std::fs::DirBuilder;
 use std::io::{Read, Seek, SeekFrom};
 use std::os::raw::{c_char, c_int};
+use std::os::unix::fs::{symlink, DirBuilderExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
