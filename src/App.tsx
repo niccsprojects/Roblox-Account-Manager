@@ -107,6 +107,7 @@ function AppContent() {
               </button>
             )}
             <button
+              aria-label={t("Dismiss error")}
               onClick={() => store.setError(null)}
               className="text-red-500/60 hover:text-red-400 transition-colors"
             >
@@ -238,6 +239,7 @@ function AppContent() {
         <div className="flex items-center justify-between mb-4">
           <ModalTitle className="text-sm font-semibold text-[var(--panel-fg)]">{store.modal?.title}</ModalTitle>
           <button
+            aria-label={t("Close")}
             onClick={store.closeModal}
             className="theme-muted hover:opacity-100 transition-opacity"
           >

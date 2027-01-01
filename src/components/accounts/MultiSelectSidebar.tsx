@@ -11,6 +11,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { RecentGamesPopover } from "../server-list/RecentGamesPopover";
 import { RecentJobsPopover } from "../server-list/RecentJobsPopover";
 import { tr, useTr } from "../../i18n/text";
+import { IS_MAC } from "../../utils/platform";
 
 const CLOSE_LATER_MINUTES = [5, 10, 30, 60];
 
@@ -227,7 +228,9 @@ export function MultiSelectSidebar() {
               {count} selected
             </div>
             <div className="theme-muted text-[11px] mt-0.5">
-              {t("Ctrl+click to toggle, Shift+click for range")}
+              {IS_MAC
+                ? t("Command-click to toggle, Shift-click for range")
+                : t("Ctrl+click to toggle, Shift+click for range")}
             </div>
           </div>
           <button

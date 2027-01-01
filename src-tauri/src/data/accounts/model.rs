@@ -97,7 +97,7 @@ mod csharp_datetime {
     where
         S: Serializer,
     {
-        let s = date.format(FORMAT).to_string();
+        let s = format!("{}Z", date.format(FORMAT));
         serializer.serialize_str(&s)
     }
 

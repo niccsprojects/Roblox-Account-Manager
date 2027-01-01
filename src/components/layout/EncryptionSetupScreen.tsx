@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useStore } from "../../store";
 import { useTr } from "../../i18n/text";
+import { dragWindow } from "../../utils/dragWindow";
+import { IS_MAC } from "../../utils/platform";
 import { ModalWindowControls } from "./ModalWindowControls";
 
 type EncryptionMethod = "default" | "password";
@@ -11,7 +13,7 @@ const METHODS: { id: EncryptionMethod; title: string; points: string[] }[] = [
     title: "Password",
     points: [
       "Asked each time RAM starts",
-      "Copy the file to any PC and unlock it there",
+      IS_MAC ? "Copy the file to any computer and unlock it there" : "Copy the file to any PC and unlock it there",
       "Lost password means lost accounts",
     ],
   },
@@ -20,7 +22,7 @@ const METHODS: { id: EncryptionMethod; title: string; points: string[] }[] = [
     title: "This device",
     points: [
       "Opens straight away, no prompt",
-      "Only readable on this PC",
+      IS_MAC ? "Only readable on this Mac" : "Only readable on this PC",
       "Nothing to remember",
     ],
   },
@@ -75,7 +77,7 @@ export function EncryptionSetupScreen() {
 
   return (
     <div className="theme-app min-h-screen w-full flex items-center justify-center px-6 py-8">
-      <div data-tauri-drag-region className="fixed inset-x-0 top-0 h-10" />
+      <div className="fixed inset-x-0 top-0 h-10" onMouseDown={dragWindow} />
       <ModalWindowControls visible />
       <form
         className="w-full max-w-[560px] animate-fade-in-up"

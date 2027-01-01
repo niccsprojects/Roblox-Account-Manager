@@ -1,38 +1,30 @@
-import { useState, useEffect } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { Minus, Square, Copy, X, Github } from "lucide-react";
 import { Tooltip } from "../ui/Tooltip";
 import { useTr } from "../../i18n/text";
 import { useStore } from "../../store";
+import { useWindowMaximized } from "../../hooks/useWindowMaximized";
+import { dragWindow } from "../../utils/dragWindow";
+import { IS_MAC } from "../../utils/platform";
 
 export function TitleBar({ controlsHidden = false }: { controlsHidden?: boolean }) {
   const t = useTr();
   const repoUrl = "https://github.com/niccsprojects/Roblox-Account-Manager";
-  const [maximized, setMaximized] = useState(false);
+  const maximized = useWindowMaximized();
   const minimizeToTray = useStore().settings?.General?.MinimizeToTray === "true";
   const appWindow = getCurrentWindow();
 
-  useEffect(() => {
-    appWindow.isMaximized().then(setMaximized);
-    const unlisten = appWindow.onResized(() => {
-      appWindow.isMaximized().then(setMaximized);
-    });
-    return () => { unlisten.then((fn) => fn()); };
-  }, []);
-
   return (
     <div className="theme-titlebar theme-border flex items-center h-9 shrink-0 select-none border-b">
-      <div className="flex items-center gap-2.5 pl-3.5 pr-3 shrink-0">
+      <div
+        className="flex items-center flex-1 h-full pl-3.5 pr-3"
+        onMouseDown={dragWindow}
+      >
         <span className="text-[12px] font-medium tracking-tight">
           {t("Roblox Account Manager")}
         </span>
       </div>
-
-      <div
-        className="flex-1 h-full"
-        onMouseDown={() => appWindow.startDragging()}
-      />
 
       <div
         className={[
@@ -74,7 +66,7 @@ export function TitleBar({ controlsHidden = false }: { controlsHidden?: boolean 
             )}
           </button>
         </Tooltip>
-        <Tooltip content={minimizeToTray ? t("Minimize to tray") : t("Close")} side="bottom" delayMs={500}>
+        <Tooltip content={minimizeToTray ? (IS_MAC ? t("Minimize to menu bar") : t("Minimize to tray")) : t("Close")} side="bottom" delayMs={500}>
           <button
             onClick={() => void appWindow.close()}
             className="h-9 w-11 flex items-center justify-center theme-muted hover:text-white hover:bg-red-600/80 transition-colors rounded-tr-none"

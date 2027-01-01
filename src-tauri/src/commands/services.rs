@@ -119,3 +119,16 @@ fn sync_windows_navbar_theme(
 
     Ok(())
 }
+
+#[tauri::command]
+fn move_window_to_pointer(window: tauri::WebviewWindow, grab_x: f64, grab_y: f64) {
+    #[cfg(target_os = "macos")]
+    platform::macos::move_window_to_pointer(&window, grab_x, grab_y);
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = window;
+        let _ = grab_x;
+        let _ = grab_y;
+    }
+}

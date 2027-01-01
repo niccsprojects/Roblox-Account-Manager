@@ -1,28 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Minus, Square, Copy, X } from "lucide-react";
 import { useTr } from "../../i18n/text";
 import { useStore } from "../../store";
+import { useWindowMaximized } from "../../hooks/useWindowMaximized";
+import { IS_MAC } from "../../utils/platform";
 import { usePersistentLayer } from "../ui/usePersistentLayer";
 
 export function ModalWindowControls({ visible }: { visible: boolean }) {
   const t = useTr();
   const appWindow = getCurrentWindow();
-  const [maximized, setMaximized] = useState(false);
+  const maximized = useWindowMaximized(visible);
   const minimizeToTray = useStore().settings?.General?.MinimizeToTray === "true";
   const ref = useRef<HTMLDivElement>(null);
   usePersistentLayer(ref);
-
-  useEffect(() => {
-    if (!visible) return;
-    appWindow.isMaximized().then(setMaximized).catch(() => {});
-    const unlisten = appWindow.onResized(() => {
-      appWindow.isMaximized().then(setMaximized).catch(() => {});
-    });
-    return () => {
-      unlisten.then((fn) => fn()).catch(() => {});
-    };
-  }, [appWindow, visible]);
 
   return (
     <div
@@ -55,7 +46,7 @@ export function ModalWindowControls({ visible }: { visible: boolean }) {
       </button>
       <button
         type="button"
-        title={minimizeToTray ? t("Minimize to tray") : t("Close")}
+        title={minimizeToTray ? (IS_MAC ? t("Minimize to menu bar") : t("Minimize to tray")) : t("Close")}
         onClick={() => void appWindow.close()}
         className="h-7 w-7 rounded-md flex items-center justify-center theme-muted hover:text-white hover:bg-red-600/80 transition-colors"
       >

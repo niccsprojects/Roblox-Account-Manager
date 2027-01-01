@@ -276,6 +276,8 @@ fn signed_in_window(pid: Option<u32>) -> Option<windows_sys::Win32::Foundation::
 async fn wait_for_login_window(chromium: &ChromiumManager, attempt: u64) -> bool {
     #[cfg(target_os = "windows")]
     let mut asked_to_close = false;
+    #[cfg(target_os = "macos")]
+    let mut had_window = false;
     while chromium.login_attempt() == attempt {
         if !chromium.is_alive(LOGIN_KEY) {
             return true;
@@ -287,6 +289,14 @@ async fn wait_for_login_window(chromium: &ChromiumManager, attempt: u64) -> bool
                 crate::platform::windows::ask_window_to_close(hwnd);
                 asked_to_close = true;
             }
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(pid) = chromium.login_pid() {
+            let has_window = crate::platform::macos::has_open_window(pid);
+            if had_window && !has_window {
+                crate::platform::macos::ask_process_to_quit(pid);
+            }
+            had_window = has_window;
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
@@ -548,6 +558,40 @@ mod tests {
         assert!(wait_until_closed(&profile, &mut child).await);
         assert_eq!(take_login(&browser.path, &profile).await.unwrap().as_deref(), Some("test-value"));
         assert_eq!(take_login(&browser.path, &profile).await.unwrap(), None);
+        wipe_profile_dir(&profile).unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    #[ignore = "starts an installed browser"]
+    async fn closing_the_window_is_enough_to_read_the_login() {
+        let browser = super::super::installed::find_installed_browsers().remove(0);
+        let profile = std::env::temp_dir().join(format!("ram-login-window-{}", std::process::id()));
+        let (child, port) =
+            spawn_chrome(&browser.path, &profile, "about:blank", BrowserMode::Controlled).await.unwrap();
+        let mut cdp = CdpClient::connect(port.unwrap()).await.unwrap();
+        let cookie = serde_json::json!({
+            "name": ".ROBLOSECURITY", "value": "test-value", "domain": ".roblox.com", "path": "/",
+            "secure": true, "httpOnly": true, "expires": 4_000_000_000_u64,
+        });
+        cdp.send("Network.setCookie", cookie).await.unwrap();
+
+        let chromium = ChromiumManager::new();
+        chromium.track(LOGIN_KEY, child, &profile);
+        let attempt = chromium.login_attempt();
+        let close_window = async {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            assert!(chromium.is_alive(LOGIN_KEY));
+            let _ = cdp.send("Page.close", serde_json::json!({})).await;
+        };
+        let wait = tokio::time::timeout(
+            Duration::from_secs(20),
+            wait_for_login_window(&chromium, attempt),
+        );
+        let (closed, ()) = tokio::join!(wait, close_window);
+        chromium.close_login_session();
+        assert_eq!(closed, Ok(true));
+        assert_eq!(take_login(&browser.path, &profile).await.unwrap().as_deref(), Some("test-value"));
         wipe_profile_dir(&profile).unwrap();
     }
 }

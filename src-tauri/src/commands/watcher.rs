@@ -426,7 +426,7 @@ async fn start_watcher(
                         let log_path = match log_paths.get(&inst.pid).cloned() {
                             Some(path) if path.exists() => path,
                             _ => {
-                                let Some(path) = macos::latest_log_file_for_pid(inst.pid) else {
+                                let Some(path) = macos::log_file_for_pid(inst.pid) else {
                                     continue;
                                 };
                                 log_paths.insert(inst.pid, path.clone());
