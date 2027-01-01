@@ -10,6 +10,11 @@ pub fn get_settings_path() -> PathBuf {
     data_dir().join("RAMSettings.ini")
 }
 
+#[cfg(feature = "webserver")]
+pub fn get_webserver_port_path() -> PathBuf {
+    data_dir().join("webserver_port.txt")
+}
+
 pub fn get_theme_path() -> PathBuf {
     data_dir().join("RAMTheme.ini")
 }

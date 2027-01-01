@@ -438,6 +438,8 @@ pub fn run() {
                 cleanup_multi_roblox_on_exit(app);
             }
             tauri::RunEvent::Exit => {
+                #[cfg(feature = "webserver")]
+                let _ = api::server::stop();
                 #[cfg(target_os = "windows")]
                 cleanup_multi_roblox_on_exit(app);
                 #[cfg(target_os = "macos")]

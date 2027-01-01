@@ -152,6 +152,7 @@ impl SettingsStore {
 
         let ws_defaults: &[(&str, &str)] = &[
             ("WebServerPort", "7963"),
+            ("AutoAssignPortIfBusy", "true"),
             ("AllowGetCookie", "false"),
             ("AllowGetAccounts", "false"),
             ("AllowLaunchAccount", "false"),

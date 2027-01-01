@@ -6,6 +6,10 @@ async fn handle_running(Extension(_state): Extension<AppState>, v2: bool) -> Res
     }
 }
 
+async fn handle_port(Extension(state): Extension<AppState>, v2: bool) -> Response {
+    reply(200, &state.port.to_string(), v2)
+}
+
 async fn handle_get_accounts(
     Extension(state): Extension<AppState>,
     Query(params): Query<AccountQuery>,
