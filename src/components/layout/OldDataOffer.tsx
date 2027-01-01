@@ -19,6 +19,9 @@ export function OldDataOffer({ className, foundClassName = className }: { classN
     invoke<OldData | null>("find_old_data")
       .then((data) => current && setFound(data))
       .catch(() => {});
+    invoke<string | null>("old_data_error")
+      .then((reason) => current && reason && setError(t("Your old data could not be brought back. {{reason}}", { reason })))
+      .catch(() => {});
     return () => {
       current = false;
     };

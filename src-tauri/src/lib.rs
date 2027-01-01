@@ -266,6 +266,7 @@ pub fn run() {
             answer_quit,
             get_platform_capabilities,
             data::old_data::find_old_data,
+            data::old_data::old_data_error,
             data::old_data::use_old_data,
             data::accounts::get_accounts,
             data::accounts::save_accounts,

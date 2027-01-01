@@ -1,4 +1,4 @@
-use crate::data::atomic_file;
+use crate::data::{atomic_file, crypto};
 use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::Write;
@@ -26,12 +26,14 @@ const VAULT_FILES: [&str; 4] = [
 ];
 
 const REQUEST_FILE: &str = "RAMUseDataFrom.txt";
-const SMALLEST_LIST_WITH_AN_ACCOUNT: u64 = 512;
+const STAGING: &str = "moving";
+const SETTING_ASIDE: &str = "moving-old";
 
 const RETRY_MARK: &str = "RAM_DATA_MOVE_RETRY";
 
 static MOVE_POSTPONED: AtomicBool = AtomicBool::new(false);
 static INSTANCE_LOCK: OnceLock<File> = OnceLock::new();
+static BRING_BACK_ERROR: OnceLock<String> = OnceLock::new();
 
 static DATA_DIR: LazyLock<PathBuf> = LazyLock::new(|| {
     let program = program_dir();
@@ -56,6 +58,7 @@ static DATA_DIR: LazyLock<PathBuf> = LazyLock::new(|| {
         }
         Err(e) => {
             eprintln!("Could not move the data to {}: {}", user.display(), e);
+            take_requested_data(&program);
             program
         }
     }
@@ -167,19 +170,21 @@ fn data_entries(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
     Ok(entries)
 }
 
+fn account_list(dir: &Path) -> Option<PathBuf> {
+    [ACCOUNT_FILE, BACKUP_FILE]
+        .iter()
+        .map(|name| dir.join(name))
+        .find(|path| fs::metadata(path).is_ok_and(|m| m.len() > 0))
+}
+
 fn accounts_saved_at(dir: &Path) -> Option<SystemTime> {
-    [ACCOUNT_FILE, BACKUP_FILE].iter().find_map(|name| {
-        fs::metadata(dir.join(name))
-            .ok()
-            .filter(|m| m.len() > 0)
-            .and_then(|m| m.modified().ok())
-    })
+    fs::metadata(account_list(dir)?).ok()?.modified().ok()
 }
 
 pub fn holds_accounts(dir: &Path) -> bool {
-    [ACCOUNT_FILE, BACKUP_FILE].iter().any(|name| {
-        fs::metadata(dir.join(name)).is_ok_and(|m| m.len() >= SMALLEST_LIST_WITH_AN_ACCOUNT)
-    })
+    account_list(dir)
+        .and_then(|path| fs::read(path).ok())
+        .is_some_and(|content| !crypto::is_empty_account_list(&content))
 }
 
 #[derive(serde::Serialize)]
@@ -205,11 +210,16 @@ pub fn request_data_from(dir: &Path, folder: &Path) -> Result<(), String> {
     if !folder.is_absolute() || accounts_saved_at(folder).is_none() {
         return Err("There is no RAM account list in this folder. Choose the folder that contains AccountData.json".into());
     }
-    let same = fs::canonicalize(folder)
-        .and_then(|folder| Ok(folder == fs::canonicalize(dir)?))
-        .map_err(|e| e.to_string())?;
-    if same {
+    let source = fs::canonicalize(folder).map_err(|e| e.to_string())?;
+    let current = fs::canonicalize(dir).map_err(|e| e.to_string())?;
+    if source == current {
         return Err("RAM already uses this folder".into());
+    }
+    if [STAGING, SETTING_ASIDE]
+        .iter()
+        .any(|name| source.starts_with(current.join(name)))
+    {
+        return Err("RAM needs this folder while it moves data. Copy it somewhere else first".into());
     }
     let folder = folder.to_str().ok_or("The path of this folder cannot be read")?;
     atomic_file::write_without_backup(&dir.join(REQUEST_FILE), folder.as_bytes())
@@ -217,21 +227,46 @@ pub fn request_data_from(dir: &Path, folder: &Path) -> Result<(), String> {
 
 fn take_requested_data(dir: &Path) {
     let request = dir.join(REQUEST_FILE);
-    let Ok(folder) = fs::read_to_string(&request) else {
+    let folder = fs::read_to_string(&request).ok();
+    if folder.is_none() && !dir.join(SETTING_ASIDE).exists() {
         return;
-    };
+    }
     for _ in 0..30 {
         if !older_instance_runs() {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    if older_instance_runs() || !owns_data(dir) || fs::remove_file(&request).is_err() {
+    if older_instance_runs() || !owns_data(dir) {
         return;
     }
-    if let Err(e) = use_data_from(Path::new(folder.trim()), dir) {
+    let restored = finish_interrupted_exchange(dir);
+    let Some(folder) = folder else {
+        if let Err(e) = restored {
+            eprintln!("Could not finish the last move in {}: {}", dir.display(), e);
+        }
+        return;
+    };
+    let result = restored
+        .and_then(|()| fs::remove_file(&request))
+        .and_then(|()| use_data_from(Path::new(folder.trim()), dir));
+    if let Err(e) = result {
         eprintln!("Could not use the data in {}: {}", folder.trim(), e);
+        let _ = BRING_BACK_ERROR.set(format!("{}: {}", folder.trim(), e));
     }
+}
+
+pub fn bring_back_error() -> Option<String> {
+    BRING_BACK_ERROR.get().cloned()
+}
+
+fn finish_interrupted_exchange(dir: &Path) -> std::io::Result<()> {
+    let setting_aside = dir.join(SETTING_ASIDE);
+    if !setting_aside.exists() {
+        return Ok(());
+    }
+    move_into(&data_entries(&setting_aside)?, dir)?;
+    fs::remove_dir(&setting_aside)
 }
 
 fn use_data_from(folder: &Path, dir: &Path) -> std::io::Result<()> {
@@ -273,8 +308,12 @@ fn seen_folders(user: &Path) -> Vec<(String, PathBuf)> {
 fn replace_data(found: &[PathBuf], user: &Path) -> std::io::Result<()> {
     let existing = data_entries(user)?;
     let staging = copy_to_staging(found, user)?;
+    let backup = staging.join(BACKUP_FILE);
+    if !staging.join(ACCOUNT_FILE).exists() && backup.exists() {
+        copy_checked(&backup, &staging.join(ACCOUNT_FILE))?;
+    }
     if !existing.is_empty() {
-        let setting_aside = user.join("moving-old");
+        let setting_aside = user.join(SETTING_ASIDE);
         fs::create_dir(&setting_aside)?;
         move_into(&existing, &setting_aside)?;
         fs::rename(&setting_aside, kept_dir(user))?;
@@ -335,7 +374,7 @@ fn kept_dir(user: &Path) -> PathBuf {
 }
 
 fn copy_to_staging(entries: &[PathBuf], user: &Path) -> std::io::Result<PathBuf> {
-    let staging = user.join("moving");
+    let staging = user.join(STAGING);
     if staging.exists() {
         fs::remove_dir_all(&staging)?;
     }
@@ -359,7 +398,7 @@ fn move_data_when_free(
     in_use: impl Fn() -> bool,
 ) -> std::io::Result<()> {
     fs::create_dir_all(user)?;
-    let setting_aside = user.join("moving-old");
+    let setting_aside = user.join(SETTING_ASIDE);
     let same_folder = fs::canonicalize(program)? == fs::canonicalize(user)?;
     if same_folder && !setting_aside.exists() {
         return Ok(());
@@ -370,8 +409,7 @@ fn move_data_when_free(
         if in_use() {
             return Err(std::io::ErrorKind::ResourceBusy.into());
         }
-        move_into(&data_entries(&setting_aside)?, user)?;
-        fs::remove_dir(&setting_aside)?;
+        finish_interrupted_exchange(user)?;
     }
     if same_folder {
         return Ok(());
@@ -563,6 +601,55 @@ mod tests {
         save_accounts(&dirs.user(), &full, 9000);
         move_data(&dirs.program(), &dirs.user()).unwrap();
         assert_eq!(dirs.read(ACCOUNT_FILE), full);
+    }
+
+    #[test]
+    fn a_short_list_with_an_account_is_not_empty() {
+        let short = r#"[{"UserID":1,"Username":"alice"}]"#;
+        let dirs = Dirs::new("short");
+        save_accounts(&dirs.program(), &"x".repeat(2000), 9000);
+        save_accounts(&dirs.user(), short, 10);
+        move_data(&dirs.program(), &dirs.user()).unwrap();
+        assert_eq!(dirs.read(ACCOUNT_FILE), short);
+
+        fs::write(dirs.program().join(ACCOUNT_FILE), "[]").unwrap();
+        fs::write(dirs.program().join(BACKUP_FILE), short).unwrap();
+        assert!(!holds_accounts(&dirs.program()));
+    }
+
+    #[test]
+    fn a_folder_with_only_a_backup_brings_its_accounts_back() {
+        let dirs = Dirs::new("only-backup");
+        fs::write(dirs.program().join(BACKUP_FILE), "accounts").unwrap();
+        fs::create_dir_all(dirs.user()).unwrap();
+        request_data_from(&dirs.user(), &dirs.program()).unwrap();
+        use_data_from(&dirs.program(), &dirs.user()).unwrap();
+        assert_eq!(dirs.read(ACCOUNT_FILE), "accounts");
+    }
+
+    #[test]
+    fn folders_ram_needs_for_moving_cannot_be_chosen() {
+        let dirs = Dirs::new("own-folders");
+        for name in [STAGING, SETTING_ASIDE] {
+            let folder = dirs.user().join(name);
+            save_accounts(&folder, "accounts", 10);
+            assert!(request_data_from(&dirs.user(), &folder).is_err());
+        }
+        let kept = dirs.user().join("Before move 1");
+        save_accounts(&kept, "accounts", 10);
+        assert!(request_data_from(&dirs.user(), &kept).is_ok());
+    }
+
+    #[test]
+    fn an_interrupted_exchange_is_undone_before_the_next_one() {
+        let dirs = Dirs::new("undone");
+        save_accounts(&dirs.user(), "in use", 10);
+        fs::create_dir_all(dirs.user().join(SETTING_ASIDE)).unwrap();
+        fs::write(dirs.user().join(SETTING_ASIDE).join("RAMSettings.ini"), "settings").unwrap();
+        finish_interrupted_exchange(&dirs.user()).unwrap();
+        assert_eq!(dirs.read("RAMSettings.ini"), "settings");
+        assert!(!dirs.user().join(SETTING_ASIDE).exists());
+        assert_eq!(dirs.read(ACCOUNT_FILE), "in use");
     }
 
     #[test]

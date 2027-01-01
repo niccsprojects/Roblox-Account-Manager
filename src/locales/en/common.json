@@ -1013,5 +1013,6 @@
   "Not the right one?": "Not the right one?",
   "Used RAM before and your accounts are missing?": "Used RAM before and your accounts are missing?",
   "Choose its folder": "Choose its folder",
-  "Choose the folder of your old RAM": "Choose the folder of your old RAM"
+  "Choose the folder of your old RAM": "Choose the folder of your old RAM",
+  "Your old data could not be brought back. {{reason}}": "Your old data could not be brought back. {{reason}}"
 }

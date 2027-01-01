@@ -1,5 +1,5 @@
 use super::accounts::AccountStore;
-use super::location::{data_dir, holds_accounts, request_data_from, OldData};
+use super::location::{self, data_dir, holds_accounts, request_data_from, OldData};
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -94,6 +94,11 @@ pub async fn find_old_data() -> Option<OldData> {
 }
 
 #[tauri::command]
+pub fn old_data_error() -> Option<String> {
+    location::bring_back_error()
+}
+
+#[tauri::command]
 pub fn use_old_data(
     app: tauri::AppHandle,
     state: tauri::State<'_, AccountStore>,
@@ -112,6 +117,16 @@ pub fn use_old_data(
 mod tests {
     use super::is_account_manager;
     use std::path::Path;
+
+    #[test]
+    fn an_encrypted_list_without_accounts_is_recognised() {
+        use crate::data::crypto::{encrypt, is_empty_account_list};
+
+        let hash = [7u8; 64];
+        assert!(is_empty_account_list(&encrypt("[]", &hash).unwrap()));
+        assert!(!is_empty_account_list(&encrypt(r#"[{"UserID":1}]"#, &hash).unwrap()));
+        assert!(is_empty_account_list(b"[]\n"));
+    }
 
     #[test]
     fn only_account_manager_programs_are_looked_at() {
