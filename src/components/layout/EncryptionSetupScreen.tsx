@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useStore } from "../../store";
 import { useTr } from "../../i18n/text";
 import { ModalWindowControls } from "./ModalWindowControls";
+import { OldDataOffer } from "./OldDataOffer";
 
 type EncryptionMethod = "default" | "password";
 
@@ -78,7 +79,7 @@ export function EncryptionSetupScreen() {
       <div data-tauri-drag-region className="fixed inset-x-0 top-0 h-10" />
       <ModalWindowControls visible />
       <form
-        className="w-full max-w-[560px] animate-fade-in-up"
+        className="flex w-full max-w-[560px] flex-col animate-fade-in-up"
         onSubmit={(e) => {
           e.preventDefault();
           void handleApply();
@@ -179,6 +180,7 @@ export function EncryptionSetupScreen() {
             </button>
           </div>
         </div>
+        {isFirstRun ? <OldDataOffer className="mt-8" foundClassName="order-first mb-10" /> : null}
       </form>
     </div>
   );

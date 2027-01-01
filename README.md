@@ -117,6 +117,8 @@ The Windows message that a `RobloxPlayerBeta.exe` shortcut target was moved only
 
 If an older version kept your data in another install folder, RAM copies it over on the first start and leaves the files there. If both folders have an account list, the newer one is used and the other one is kept in a folder called `Before move` with the date. Every Windows user has their own list.
 
+If RAM starts without your accounts after an update, it looks for the folder of your old version and offers to bring everything back. You can also choose that folder yourself on the empty start page. The old folder is only copied, and what RAM used until then goes into a `Before move` folder.
+
 When you set a password, RAM removes the old account file it copied, because it would still open without that password. A list in a `Before move` folder stays, so delete that folder yourself once you no longer need it.
 
 Your accounts are in `AccountData.json`. Without a password it only opens on the same PC, together with `AccountData.key`.

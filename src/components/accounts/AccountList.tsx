@@ -17,6 +17,7 @@ import { useStore } from "../../store";
 import { GroupSection } from "./GroupSection";
 import { AccountRowView } from "./AccountRow";
 import { useTr } from "../../i18n/text";
+import { OldDataOffer } from "../layout/OldDataOffer";
 import { AddAccountDialog } from "../dialogs/AddAccountDialog";
 import { COOKIE_PATTERN } from "../../utils/cookies";
 
@@ -405,6 +406,7 @@ export function AccountList() {
             </button>{" "}
             {t("or drop a cookie here")}
           </p>
+          <OldDataOffer className="mt-8 w-full max-w-[440px]" />
         </div>
         <AddAccountDialog open={addDialogOpen} onClose={() => setAddDialogOpen(false)} />
       </>

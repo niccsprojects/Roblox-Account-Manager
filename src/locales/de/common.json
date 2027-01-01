@@ -1006,5 +1006,12 @@
   "All saved values of this script": "Alle gespeicherten Werte dieses Skripts",
   "Press Escape, then Tab to leave the editor": "Escape und dann Tab drücken, um den Editor zu verlassen",
   "Sign in in the browser window. RAM adds the account when the window closes.": "Melde dich im Browserfenster an. RAM fügt das Konto hinzu, sobald sich das Fenster schließt.",
-  "The browser was closed without a login, no account was added": "Der Browser wurde ohne Anmeldung geschlossen, es wurde kein Konto hinzugefügt"
+  "The browser was closed without a login, no account was added": "Der Browser wurde ohne Anmeldung geschlossen, es wurde kein Konto hinzugefügt",
+  "Accounts from your old RAM found": "Konten aus deinem alten RAM gefunden",
+  "Last saved {{date}}": "Zuletzt gespeichert: {{date}}",
+  "Bring back": "Zurückholen",
+  "Not the right one?": "Nicht das richtige?",
+  "Used RAM before and your accounts are missing?": "Du hattest RAM schon und deine Konten fehlen?",
+  "Choose its folder": "Ordner auswählen",
+  "Choose the folder of your old RAM": "Wähle den Ordner deines alten RAM"
 }

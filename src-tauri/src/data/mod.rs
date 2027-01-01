@@ -2,6 +2,7 @@ pub mod accounts;
 pub mod atomic_file;
 pub mod crypto;
 pub mod location;
+pub mod old_data;
 pub mod scripts;
 pub mod settings;
 pub mod vault_key;

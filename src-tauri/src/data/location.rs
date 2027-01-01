@@ -25,6 +25,9 @@ const VAULT_FILES: [&str; 4] = [
     "AccountData.key.bak",
 ];
 
+const REQUEST_FILE: &str = "RAMUseDataFrom.txt";
+const SMALLEST_LIST_WITH_AN_ACCOUNT: u64 = 512;
+
 const RETRY_MARK: &str = "RAM_DATA_MOVE_RETRY";
 
 static MOVE_POSTPONED: AtomicBool = AtomicBool::new(false);
@@ -33,12 +36,14 @@ static INSTANCE_LOCK: OnceLock<File> = OnceLock::new();
 static DATA_DIR: LazyLock<PathBuf> = LazyLock::new(|| {
     let program = program_dir();
     if is_portable() {
+        take_requested_data(&program);
         return program;
     }
     let Some(user) = user_data_dir() else {
         return program;
     };
     owns_data(&user);
+    take_requested_data(&user);
     let moved = move_data_when_free(&program, &user, || stays_in_use(&user));
     if !owns_data(&user) {
         MOVE_POSTPONED.store(true, Ordering::SeqCst);
@@ -171,6 +176,74 @@ fn accounts_saved_at(dir: &Path) -> Option<SystemTime> {
     })
 }
 
+pub fn holds_accounts(dir: &Path) -> bool {
+    [ACCOUNT_FILE, BACKUP_FILE].iter().any(|name| {
+        fs::metadata(dir.join(name)).is_ok_and(|m| m.len() >= SMALLEST_LIST_WITH_AN_ACCOUNT)
+    })
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OldData {
+    pub folder: PathBuf,
+    pub saved_at_ms: u64,
+}
+
+impl OldData {
+    pub fn of(folder: PathBuf) -> Option<Self> {
+        let saved_at = accounts_saved_at(&folder)?
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .ok()?;
+        Some(Self {
+            folder,
+            saved_at_ms: saved_at.as_millis() as u64,
+        })
+    }
+}
+
+pub fn request_data_from(dir: &Path, folder: &Path) -> Result<(), String> {
+    if !folder.is_absolute() || accounts_saved_at(folder).is_none() {
+        return Err("There is no RAM account list in this folder. Choose the folder that contains AccountData.json".into());
+    }
+    let same = fs::canonicalize(folder)
+        .and_then(|folder| Ok(folder == fs::canonicalize(dir)?))
+        .map_err(|e| e.to_string())?;
+    if same {
+        return Err("RAM already uses this folder".into());
+    }
+    let folder = folder.to_str().ok_or("The path of this folder cannot be read")?;
+    atomic_file::write_without_backup(&dir.join(REQUEST_FILE), folder.as_bytes())
+}
+
+fn take_requested_data(dir: &Path) {
+    let request = dir.join(REQUEST_FILE);
+    let Ok(folder) = fs::read_to_string(&request) else {
+        return;
+    };
+    for _ in 0..30 {
+        if !older_instance_runs() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    if older_instance_runs() || !owns_data(dir) || fs::remove_file(&request).is_err() {
+        return;
+    }
+    if let Err(e) = use_data_from(Path::new(folder.trim()), dir) {
+        eprintln!("Could not use the data in {}: {}", folder.trim(), e);
+    }
+}
+
+fn use_data_from(folder: &Path, dir: &Path) -> std::io::Result<()> {
+    let found = data_entries(folder)?;
+    let fingerprint = vault_fingerprint(folder)?;
+    replace_data(&found, dir)?;
+    if folder.starts_with(dir) {
+        return Ok(());
+    }
+    remember_folder(dir, folder, fingerprint)
+}
+
 fn vault_fingerprint(dir: &Path) -> std::io::Result<String> {
     use sha2::{Digest, Sha256};
 
@@ -195,6 +268,20 @@ fn seen_folders(user: &Path) -> Vec<(String, PathBuf)> {
         .filter(|(_, path)| Path::new(path).is_absolute())
         .map(|(fingerprint, path)| (fingerprint.to_string(), PathBuf::from(path)))
         .collect()
+}
+
+fn replace_data(found: &[PathBuf], user: &Path) -> std::io::Result<()> {
+    let existing = data_entries(user)?;
+    let staging = copy_to_staging(found, user)?;
+    if !existing.is_empty() {
+        let setting_aside = user.join("moving-old");
+        fs::create_dir(&setting_aside)?;
+        move_into(&existing, &setting_aside)?;
+        fs::rename(&setting_aside, kept_dir(user))?;
+    }
+    move_into(&data_entries(&staging)?, user)?;
+    let _ = fs::remove_dir(&staging);
+    Ok(())
 }
 
 fn remember_folder(user: &Path, program: &Path, fingerprint: String) -> std::io::Result<()> {
@@ -308,20 +395,16 @@ fn move_data_when_free(
     let same_accounts = user_saved_at.is_some() && fingerprint == vault_fingerprint(user)?;
     let program_is_newer = match (accounts_saved_at(program), user_saved_at) {
         (Some(_), Some(_)) if same_accounts => false,
+        (Some(_), Some(_)) if holds_accounts(program) != holds_accounts(user) => {
+            holds_accounts(program)
+        }
         (Some(program), Some(user)) => program > user,
         (Some(_), None) => true,
         (None, Some(_)) => false,
         (None, None) => existing.is_empty(),
     };
     if program_is_newer {
-        let staging = copy_to_staging(&found, user)?;
-        if !existing.is_empty() {
-            fs::create_dir(&setting_aside)?;
-            move_into(&existing, &setting_aside)?;
-            fs::rename(&setting_aside, kept_dir(user))?;
-        }
-        move_into(&data_entries(&staging)?, user)?;
-        let _ = fs::remove_dir(&staging);
+        replace_data(&found, user)?;
     } else if !same_accounts && accounts_saved_at(program).is_some() {
         fs::rename(copy_to_staging(&found, user)?, kept_dir(user))?;
     }
@@ -464,6 +547,50 @@ mod tests {
         assert_eq!(fs::read_to_string(kept[0].join(ACCOUNT_FILE)).unwrap(), "old install");
         move_data(&dirs.program(), &dirs.user()).unwrap();
         assert_eq!(dirs.kept().len(), 1);
+    }
+
+    #[test]
+    fn an_empty_list_never_replaces_one_with_accounts() {
+        let full = "x".repeat(2000);
+        let dirs = Dirs::new("empty-new");
+        save_accounts(&dirs.program(), &full, 9000);
+        save_accounts(&dirs.user(), "[]", 10);
+        move_data(&dirs.program(), &dirs.user()).unwrap();
+        assert_eq!(dirs.read(ACCOUNT_FILE), full);
+
+        let dirs = Dirs::new("empty-old");
+        save_accounts(&dirs.program(), "[]", 10);
+        save_accounts(&dirs.user(), &full, 9000);
+        move_data(&dirs.program(), &dirs.user()).unwrap();
+        assert_eq!(dirs.read(ACCOUNT_FILE), full);
+    }
+
+    #[test]
+    fn data_of_an_older_version_is_brought_back_from_another_folder() {
+        let dirs = Dirs::new("bring-back");
+        let portable = dirs.0.join("portable");
+        save_accounts(&portable, &"x".repeat(2000), 9000);
+        for name in ["AccountData.key", "RAMScripts.json", "RAMSettings.ini"] {
+            fs::write(portable.join(name), "old").unwrap();
+        }
+        save_accounts(&dirs.user(), "[]", 10);
+        fs::write(dirs.user().join("RAMSettings.ini"), "new").unwrap();
+        assert!(holds_accounts(&portable) && !holds_accounts(&dirs.user()));
+
+        assert!(request_data_from(&dirs.user(), &dirs.program()).is_err());
+        assert!(request_data_from(&dirs.user(), &dirs.user()).is_err());
+        request_data_from(&dirs.user(), &portable).unwrap();
+        let request = fs::read_to_string(dirs.user().join(REQUEST_FILE)).unwrap();
+        use_data_from(Path::new(&request), &dirs.user()).unwrap();
+
+        assert_eq!(dirs.read(ACCOUNT_FILE).len(), 2000);
+        assert_eq!(dirs.read("AccountData.key"), "old");
+        assert_eq!(dirs.read("RAMScripts.json"), "old");
+        assert_eq!(dirs.read("RAMSettings.ini"), "old");
+        assert!(portable.join(ACCOUNT_FILE).exists());
+        let kept = dirs.kept();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(fs::read_to_string(kept[0].join("RAMSettings.ini")).unwrap(), "new");
     }
 
     #[test]
